@@ -462,16 +462,6 @@ img, video { display: block; max-width: 100%; }
 
 .eyebrow.dark { color: var(--accent-soft); }
 
-.hero-brand {
-  margin: 0;
-  color: #fff;
-  font-size: clamp(52px, 7.5vw, 96px);
-  font-weight: 900;
-  line-height: .92;
-  letter-spacing: -.03em;
-  text-shadow: 0 18px 60px rgba(0, 0, 0, .5);
-}
-
 .eagle-copy h1,
 h2,
 h3,
@@ -481,38 +471,38 @@ blockquote {
   letter-spacing: 0;
 }
 
-.eagle-copy h1 {
+.eagle-copy h1.hero-title {
   margin: 0;
-  max-width: 18ch;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
   color: rgba(245, 243, 239, .94);
-  font-size: clamp(26px, 3.2vw, 42px);
-  line-height: 1.35;
   text-wrap: balance;
+}
+
+.hero-brand {
+  display: block;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(52px, 7.5vw, 96px);
+  font-weight: 900;
+  line-height: .92;
+  letter-spacing: -.03em;
+  text-shadow: 0 18px 60px rgba(0, 0, 0, .5);
+}
+
+.hero-title-line {
+  display: block;
+  max-width: 18ch;
+  font-size: clamp(26px, 3.2vw, 42px);
+  font-weight: 800;
+  line-height: 1.35;
 }
 
 .eagle-copy h1 em,
 h2 em {
   color: var(--accent-soft);
   font-style: normal;
-}
-
-.eagle-copy h1 span { color: var(--accent); }
-
-.hero-sub {
-  margin: 4px 0 8px;
-  color: rgba(245, 243, 239, .78);
-  font-size: clamp(16px, 1.5vw, 20px);
-  font-weight: 500;
-  line-height: 1.7;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  justify-content: center;
-  margin-top: 8px;
 }
 
 .button {
@@ -1471,7 +1461,7 @@ h2 {
     transform: translate3d(-50%, 0, 0);
   }
   .hero-brand { font-size: clamp(44px, 13vw, 72px); }
-  .eagle-copy h1 { font-size: clamp(22px, 6vw, 32px); }
+  .hero-title-line { font-size: clamp(22px, 6vw, 32px); }
   .hero-corner { display: none; }
   .hero-meta,
   .flight-note {

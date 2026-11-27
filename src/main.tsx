@@ -410,20 +410,17 @@ function App() {
           </div>
           <div className="eagle-copy">
             <p className="eyebrow hero-enter hero-enter-1"><span /> تأسیس ۱۳۹۳ · ایران</p>
-            <p className="hero-brand hero-enter hero-enter-2">شاهین</p>
-            <h1 className="hero-enter hero-enter-3">باشگاه <em>بدنسازی</em><span>.</span></h1>
-            <p className="hero-sub hero-enter hero-enter-4">قدرت. انضباط. تحول.</p>
-            <div className="hero-actions hero-enter hero-enter-5">
-              <button type="button" className="button button-primary" onClick={() => scrollTo('contact')}>عضویت در باشگاه <Icon name="arrow" size={18} /></button>
-              <button type="button" className="button button-ghost" onClick={() => scrollTo('programs')}><span className="play-icon"><Icon name="play" size={12} /></span> برنامه‌های ما</button>
-            </div>
+            <h1 className="hero-title hero-enter hero-enter-2">
+              <span className="hero-brand">شاهین</span>
+              <span className="hero-title-line">باشگاه <em>بدنسازی</em></span>
+            </h1>
           </div>
-          <div className="hero-meta hero-enter hero-enter-6">
+          <div className="hero-meta hero-enter hero-enter-3">
             <span>برای ورود اسکرول کنید</span>
             <span className="scroll-line"><i /></span>
             <span>۰۱ / ۰۶</span>
           </div>
-          <div ref={flightHintRef} className="flight-note hero-enter hero-enter-6"><span className="pulse-dot" /> شاهین را بیدار کنید</div>
+          <div ref={flightHintRef} className="flight-note hero-enter hero-enter-3"><span className="pulse-dot" /> شاهین را بیدار کنید</div>
           <div className="hero-corner hero-corner-left">شاهین / ۰۰۱</div>
           <div className="hero-corner hero-corner-right">بدون بهانه</div>
         </div>
