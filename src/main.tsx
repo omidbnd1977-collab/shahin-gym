@@ -75,12 +75,8 @@ function App() {
       frame?.classList.add('is-failed');
     };
 
-    // Keep the media paused at frame 0 for scrubbing; reveal as soon as a frame exists.
+    // Reveal as soon as a decoded frame exists; continuous scroll sync drives playback.
     const prepare = () => {
-      video.pause();
-      if (video.readyState >= 1 && Number.isFinite(video.duration) && video.currentTime > 0.01) {
-        video.currentTime = 0;
-      }
       if (video.readyState >= 2) markReady();
     };
 
@@ -128,54 +124,26 @@ function App() {
     }
 
     let raf = 0;
-    let seekInFlight = false;
-    let desiredTime = 0;
     let hintVisible = true;
     let lastProgress = -1;
     let cachedTravel = 1;
-    let seekWatchdog = 0;
 
     const measure = () => {
       cachedTravel = Math.max(1, hero.offsetHeight - window.innerHeight);
     };
 
     video.pause();
+    video.playbackRate = 1;
     measure();
 
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(sync);
-    };
-
-    const applyLatestSeek = () => {
-      if (!Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 1) return;
-      const frameDuration = 1 / 30;
-      const target = Math.min(desiredTime, Math.max(0, video.duration - 0.001));
-      if (Math.abs(video.currentTime - target) < frameDuration * 0.35) return;
-      // Stamp latest target every frame; browsers replace an in-flight seek.
-      seekInFlight = true;
-      try {
-        const fast = video as HTMLVideoElement & { fastSeek?: (t: number) => void };
-        if (typeof fast.fastSeek === 'function') fast.fastSeek(target);
-        else video.currentTime = target;
-      } catch {
-        seekInFlight = false;
-        return;
-      }
-      window.clearTimeout(seekWatchdog);
-      seekWatchdog = window.setTimeout(() => {
-        seekInFlight = false;
-        if (Math.abs(video.currentTime - desiredTime) > frameDuration * 0.35) schedule();
-      }, 120);
-    };
-
-    const sync = () => {
+    // Continuous decoded playback (playbackRate), not per-frame currentTime seeks.
+    // Repeated MP4 seeks snap to keyframes and look frame-by-frame.
+    const tick = () => {
       raf = 0;
-      // Live sticky rect keeps scrub 1:1 with scroll (no ease lag).
-      const progress = Math.min(1, Math.max(0, -hero.getBoundingClientRect().top / cachedTravel));
-      if (Number.isFinite(video.duration) && video.duration > 0) {
-        desiredTime = progress * video.duration;
-        applyLatestSeek();
-      }
+      const rect = hero.getBoundingClientRect();
+      const progress = Math.min(1, Math.max(0, -rect.top / cachedTravel));
+      const inView = rect.bottom > 0 && rect.top < window.innerHeight;
+
       if (Math.abs(progress - lastProgress) > 0.003) {
         lastProgress = progress;
         hero.style.setProperty('--hero-progress', progress.toFixed(4));
@@ -186,47 +154,81 @@ function App() {
           copy.style.transform = `translate3d(-50%, ${lift}px, 0)`;
         }
       }
+
       const nextHint = progress < 0.04;
       if (nextHint !== hintVisible) {
         hintVisible = nextHint;
         flightHintRef.current?.classList.toggle('is-hidden', !nextHint);
       }
+
+      if (Number.isFinite(video.duration) && video.duration > 0 && video.readyState >= 2) {
+        const target = progress * Math.max(0, video.duration - 0.04);
+        const delta = target - video.currentTime;
+
+        if (progress <= 0.012) {
+          if (!video.paused) video.pause();
+          if (video.currentTime > 0.03) {
+            try {
+              video.currentTime = 0;
+            } catch {
+              /* ignore */
+            }
+          }
+        } else if (delta < -0.28) {
+          // Only seek on meaningful reverse scroll — rare, avoids keyframe stutter.
+          if (!video.paused) video.pause();
+          try {
+            video.currentTime = Math.max(0, target);
+          } catch {
+            /* ignore */
+          }
+        } else if (delta > 0.05) {
+          video.playbackRate = Math.min(2.6, Math.max(0.4, delta * 3.4));
+          if (video.paused) {
+            video.play().catch(() => {
+              /* autoplay may be blocked; muted+inline should allow it */
+            });
+          }
+        } else if (!video.paused) {
+          video.pause();
+        }
+      }
+
+      if (inView || !video.paused) {
+        raf = requestAnimationFrame(tick);
+      }
     };
 
-    const onSeeked = () => {
-      seekInFlight = false;
-      window.clearTimeout(seekWatchdog);
-      if (Math.abs(video.currentTime - desiredTime) > 0.35 / 30) schedule();
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
     };
 
     const onResize = () => {
       measure();
-      schedule();
+      kick();
     };
 
     const onReady = () => {
       measure();
-      schedule();
+      kick();
     };
 
     video.addEventListener('loadedmetadata', onReady);
     video.addEventListener('loadeddata', onReady);
     video.addEventListener('canplay', onReady);
-    video.addEventListener('seeked', onSeeked);
-    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('scroll', kick, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
-    schedule();
+    kick();
 
     return () => {
       video.removeEventListener('loadedmetadata', onReady);
       video.removeEventListener('loadeddata', onReady);
       video.removeEventListener('canplay', onReady);
-      video.removeEventListener('seeked', onSeeked);
-      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('scroll', kick);
       window.removeEventListener('resize', onResize);
-      window.clearTimeout(seekWatchdog);
       if (raf) cancelAnimationFrame(raf);
       video.pause();
+      video.playbackRate = 1;
     };
   }, []);
 

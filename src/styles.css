@@ -269,8 +269,8 @@ img, video { display: block; max-width: 100%; }
 /* ---------- Hero ---------- */
 .eagle-stage {
   position: relative;
-  /* Cinematic scrub runway — short enough that seek lag stays imperceptible. */
-  height: 360vh;
+  /* Runway matched to continuous flight playback (not keyframe scrubbing). */
+  height: 280vh;
   background: #050607;
   --hero-progress: 0;
 }
@@ -1450,7 +1450,7 @@ h2 {
     padding-inline: 16px;
   }
 
-  .eagle-stage { height: 300vh; }
+  .eagle-stage { height: 240vh; }
   .eagle-sticky { min-height: 0; }
   .flight-frame { inset: 0; }
   .hero-grid { opacity: .08; transform: none; mask-image: linear-gradient(#000, transparent 80%); }
