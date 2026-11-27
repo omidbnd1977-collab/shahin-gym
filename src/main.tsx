@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { bodyContours } from './bodyContours';
 import './styles.css';
 
 const TrainerDashboard = lazy(() => import('./TrainerDashboard'));
@@ -444,12 +445,27 @@ function App() {
           <img
             src={`${import.meta.env.BASE_URL}gymx-header-final.png?user=20261101`}
             alt="تمرین قدرتی بانوان و آقایان در باشگاه شاهین"
-            width={752}
-            height={600}
+            width={1402}
+            height={1122}
             loading="lazy"
             decoding="async"
             fetchPriority="low"
           />
+          <svg
+            className="duo-light-overlay"
+            viewBox="0 0 960 768"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {bodyContours.map((person) => (
+              <g key={person.id} className={`duo-light duo-light-${person.id}`}>
+                <path d={person.outline} pathLength={1000} className="duo-light-base" />
+                <path d={person.outline} pathLength={1000} className="duo-light-trail" />
+                <path d={person.outline} pathLength={1000} className="duo-light-core" />
+                <path d={person.outline} pathLength={1000} className="duo-light-tip" />
+              </g>
+            ))}
+          </svg>
         </div>
       </section>
 

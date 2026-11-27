@@ -651,21 +651,87 @@ h2 em {
 }
 
 .reference-frame {
+  position: relative;
+  box-sizing: border-box;
   width: min(100%, 1080px);
   margin-inline: auto;
+  aspect-ratio: 1402 / 1122;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .08);
   border-radius: 6px;
   box-shadow: var(--shadow), 0 0 80px rgba(222, 23, 2, .08);
-  transform: perspective(1200px) rotateX(1.5deg);
 }
 
 .reference-header img {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 752 / 600;
-  object-fit: cover;
-  object-position: top center;
+  height: 100%;
+  object-fit: fill;
+  object-position: center top;
+}
+
+.duo-light-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  /* Photograph crops the lower legs — fade the stroke before the hard edge. */
+  -webkit-mask-image: linear-gradient(to bottom, #fff 84%, transparent 98%);
+  mask-image: linear-gradient(to bottom, #fff 84%, transparent 98%);
+}
+
+.duo-light {
+  filter:
+    drop-shadow(0 0 1px rgba(255, 255, 255, .95))
+    drop-shadow(0 0 5px rgba(255, 255, 255, .4));
+}
+
+.duo-light path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: duo-orbit 9.5s linear infinite;
+}
+
+.duo-light-woman path {
+  animation-duration: 11s;
+  animation-direction: reverse;
+  animation-delay: -4s;
+}
+
+.duo-light-base {
+  stroke: rgba(255, 255, 255, .14);
+  stroke-width: 0.9;
+  stroke-dasharray: none;
+  animation: none;
+}
+
+.duo-light-trail {
+  stroke: rgba(255, 255, 255, .38);
+  stroke-width: 1.9;
+  stroke-dasharray: 140 860;
+}
+
+.duo-light-core {
+  stroke: rgba(255, 255, 255, .95);
+  stroke-width: 1.25;
+  stroke-dasharray: 70 930;
+}
+
+.duo-light-tip {
+  stroke: #fff;
+  stroke-width: 0.95;
+  stroke-dasharray: 24 976;
+  filter: drop-shadow(0 0 2.5px #fff) drop-shadow(0 0 7px rgba(255, 255, 255, .65));
+}
+
+@keyframes duo-orbit {
+  to { stroke-dashoffset: -1000; }
 }
 
 .gymx-marquee {
@@ -1540,4 +1606,7 @@ h2 {
   }
   .gymx-marquee-track { animation: none; }
   .perched-eagle { transform: none !important; will-change: auto; }
+  .duo-light-trail,
+  .duo-light-core,
+  .duo-light-tip { animation: none; opacity: .7; stroke-dasharray: none; }
 }
