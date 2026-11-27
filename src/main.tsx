@@ -182,8 +182,14 @@ function App() {
     let seekInFlight = false;
     let seekWatchdog = 0;
 
+    const viewportHeight = () => {
+      // Mobile browser chrome changes innerHeight; visualViewport stays stable for scrub math.
+      const vv = window.visualViewport?.height;
+      return Math.max(1, vv || window.innerHeight);
+    };
+
     const measure = () => {
-      travel = Math.max(1, hero.offsetHeight - window.innerHeight);
+      travel = Math.max(1, hero.offsetHeight - viewportHeight());
       heroTop = hero.getBoundingClientRect().top + window.scrollY;
     };
 
@@ -279,14 +285,17 @@ function App() {
     const onTouchMove = (event: TouchEvent) => {
       if (isFlightDone()) return;
       const y = event.touches[0]?.clientY ?? touchStartY;
-      if (y >= touchStartY - 2) return;
+      const draggingUp = y < touchStartY - 4;
       measure();
+      schedule();
+      if (!draggingUp) return;
       if (window.scrollY >= heroEnd() - 2) {
         event.preventDefault();
         window.scrollTo({ top: heroEnd(), left: 0, behavior: 'auto' });
-        schedule();
       }
     };
+
+    const onTouchEnd = () => schedule();
 
     const onScroll = () => {
       holdInsideHero();
@@ -323,7 +332,10 @@ function App() {
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('scroll', onScroll);
     schedule();
 
     return () => {
@@ -335,7 +347,10 @@ function App() {
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('scroll', onScroll);
       window.clearTimeout(seekWatchdog);
       if (raf) cancelAnimationFrame(raf);
       video.pause();

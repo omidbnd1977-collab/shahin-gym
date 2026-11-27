@@ -277,9 +277,11 @@ img, video { display: block; max-width: 100%; }
 .eagle-sticky {
   position: sticky;
   top: 0;
+  height: 100vh;
   height: 100svh;
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   color: var(--text);
   transform-style: preserve-3d;
   background:
@@ -1626,11 +1628,22 @@ h2 {
   .nav {
     min-height: 64px;
     padding-inline: 16px;
+    padding-top: env(safe-area-inset-top);
   }
 
-  .eagle-stage { height: 280vh; }
-  .eagle-sticky { min-height: 0; }
+  /* Longer sticky runway so mobile scrub feels cinematic and 1:1 with touch scroll. */
+  .eagle-stage { height: 320vh; }
+  .eagle-sticky {
+    min-height: 0;
+    height: 100svh;
+    height: 100dvh;
+  }
   .flight-frame { inset: 0; }
+  .flight-video {
+    object-position: center 32%;
+    /* Lighter transform work on phones. */
+    transform: scale(calc(1.04 - (var(--hero-progress) * 0.025)));
+  }
   .hero-grid { opacity: .08; transform: none; mask-image: linear-gradient(#000, transparent 80%); }
   .eagle-copy {
     left: 50%;
@@ -1646,7 +1659,14 @@ h2 {
     bottom: max(18px, env(safe-area-inset-bottom));
   }
   .hero-meta { right: 16px; font-size: 10px; }
-  .flight-note { left: 16px; }
+  .flight-note { left: 16px; font-size: 11px; }
+
+  .reference-header {
+    min-height: 70svh;
+  }
+  .reference-header img {
+    object-position: center top;
+  }
 
   .section-wrap { width: calc(100% - 36px); }
   .two-col,
@@ -1661,6 +1681,10 @@ h2 {
   .pose-stage {
     justify-self: stretch;
     max-width: none;
+    width: 100%;
+  }
+  .pose-grid {
+    aspect-ratio: 5 / 4;
     width: 100%;
   }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 48px; }
@@ -1681,9 +1705,13 @@ h2 {
 }
 
 @media (max-width: 520px) {
+  .eagle-stage { height: 340vh; }
   .hero-brand { font-size: clamp(42px, 16vw, 64px); }
   .hero-actions { width: 100%; }
   .hero-actions .button { width: 100%; }
+  .eagle-copy {
+    bottom: max(100px, calc(env(safe-area-inset-bottom) + 84px));
+  }
   .coach-grid { grid-template-columns: 1fr; }
   .coach-photo { aspect-ratio: 5 / 4; }
   .facility-gallery {
