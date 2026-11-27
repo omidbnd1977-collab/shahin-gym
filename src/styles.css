@@ -38,6 +38,16 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Keep text visible while webfonts swap in (FOUT over FOIT). */
+.brand,
+.eagle-copy,
+.section-heading,
+.manifesto,
+.button,
+.nav {
+  font-synthesis: none;
+}
+
 button, input, select { font: inherit; color: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 a { color: inherit; text-decoration: none; }
@@ -258,8 +268,10 @@ img, video { display: block; max-width: 100%; }
 /* ---------- Hero ---------- */
 .eagle-stage {
   position: relative;
-  height: 230vh;
+  /* Longer runway = smoother professional scrub across the 8s eagle clip. */
+  height: 320vh;
   background: #050607;
+  --hero-progress: 0;
 }
 
 .eagle-sticky {
@@ -271,7 +283,7 @@ img, video { display: block; max-width: 100%; }
   color: var(--text);
   transform-style: preserve-3d;
   background:
-    radial-gradient(ellipse at 50% 35%, rgba(222, 23, 2, .16), transparent 42%),
+    radial-gradient(ellipse at 50% 38%, rgba(222, 23, 2, .18), transparent 46%),
     radial-gradient(ellipse at 70% 55%, rgba(255, 255, 255, .04), transparent 40%),
     #070809;
 }
@@ -337,31 +349,37 @@ img, video { display: block; max-width: 100%; }
   z-index: 5;
   pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(5, 6, 7, .9) 0%, rgba(5, 6, 7, .35) 38%, rgba(5, 6, 7, .08) 62%, rgba(5, 6, 7, .55) 100%),
-    linear-gradient(0deg, rgba(5, 6, 7, .88) 0%, rgba(5, 6, 7, .2) 38%, rgba(5, 6, 7, .45) 100%);
+    linear-gradient(90deg, rgba(5, 6, 7, .62) 0%, rgba(5, 6, 7, .12) 28%, rgba(5, 6, 7, 0) 52%, rgba(5, 6, 7, .28) 100%),
+    linear-gradient(0deg, rgba(5, 6, 7, .82) 0%, rgba(5, 6, 7, .18) 36%, rgba(5, 6, 7, .22) 100%);
 }
 
 .flight-stage {
   position: absolute;
   inset: 0;
   z-index: 3;
-  display: grid;
-  place-items: center;
   pointer-events: none;
-  transform-style: preserve-3d;
 }
 
 .flight-frame {
-  position: relative;
-  width: min(92vw, 1180px);
-  height: min(72vh, 720px);
-  transform: perspective(1400px) rotateX(4deg) translateZ(0);
-  border-radius: 8px;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  box-shadow:
-    0 40px 120px rgba(0, 0, 0, .55),
-    0 0 0 1px rgba(255, 255, 255, .08),
-    0 0 80px rgba(222, 23, 2, .12);
+  background:
+    radial-gradient(ellipse at 50% 42%, #24110f 0%, #101214 52%, #070809 100%);
+}
+
+.flight-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(222, 23, 2, .2), transparent 46%),
+    linear-gradient(160deg, rgba(255, 255, 255, .04), transparent 48%);
+  transition: opacity .4s var(--ease);
+}
+
+.flight-frame.is-ready .flight-fallback {
+  opacity: 0;
 }
 
 .flight-layer,
@@ -373,23 +391,37 @@ img, video { display: block; max-width: 100%; }
 }
 
 .flight-layer {
-  mix-blend-mode: screen;
+  z-index: 1;
+  /* screen blend hides early dark eagle frames on black; keep normal for reliable visibility */
+  mix-blend-mode: normal;
   contain: paint;
 }
 
 .flight-video {
   object-fit: cover;
-  object-position: center 42%;
-  filter: contrast(1.08) saturate(.88) brightness(.92);
+  object-position: center 40%;
+  opacity: 0;
+  filter: contrast(1.08) saturate(.92) brightness(1.05);
+  transform: scale(1.04);
   backface-visibility: hidden;
+  transition: opacity .5s var(--ease);
+}
+
+.flight-video.is-ready {
+  opacity: 1;
+}
+
+.flight-frame.is-failed .flight-fallback {
+  opacity: 1;
 }
 
 .perched-eagle {
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
   background:
-    radial-gradient(circle at 52% 48%, rgba(255, 255, 255, .05), transparent 28%);
+    radial-gradient(circle at 50% 44%, rgba(255, 255, 255, .04), transparent 30%);
   transition: transform .18s ease-out;
   will-change: transform;
 }
@@ -397,13 +429,16 @@ img, video { display: block; max-width: 100%; }
 .eagle-copy {
   position: absolute;
   z-index: 8;
-  inset-inline: max(20px, calc((100vw - 1180px) / 2));
-  bottom: clamp(88px, 12vh, 132px);
-  width: min(640px, calc(100% - 40px));
+  left: 50%;
+  bottom: clamp(92px, 12vh, 140px);
+  width: min(760px, calc(100% - 40px));
   display: grid;
-  gap: 14px;
-  text-align: right;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
   direction: rtl;
+  transform: translate3d(-50%, 0, 0);
+  will-change: transform, opacity;
 }
 
 .eyebrow {
@@ -427,11 +462,11 @@ img, video { display: block; max-width: 100%; }
 .hero-brand {
   margin: 0;
   color: #fff;
-  font-size: clamp(56px, 8vw, 104px);
+  font-size: clamp(52px, 7.5vw, 96px);
   font-weight: 900;
   line-height: .92;
   letter-spacing: -.03em;
-  text-shadow: 0 18px 60px rgba(0, 0, 0, .45);
+  text-shadow: 0 18px 60px rgba(0, 0, 0, .5);
 }
 
 .eagle-copy h1,
@@ -446,9 +481,10 @@ blockquote {
 .eagle-copy h1 {
   margin: 0;
   max-width: 18ch;
-  color: rgba(245, 243, 239, .92);
-  font-size: clamp(28px, 3.6vw, 46px);
+  color: rgba(245, 243, 239, .94);
+  font-size: clamp(26px, 3.2vw, 42px);
   line-height: 1.35;
+  text-wrap: balance;
 }
 
 .eagle-copy h1 em,
@@ -472,6 +508,7 @@ h2 em {
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
+  justify-content: center;
   margin-top: 8px;
 }
 
@@ -1420,23 +1457,18 @@ h2 {
     padding-inline: 16px;
   }
 
-  .eagle-stage { height: 220vh; }
+  .eagle-stage { height: 280vh; }
   .eagle-sticky { min-height: 0; }
-  .flight-frame {
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
-    transform: none;
-    box-shadow: none;
-  }
+  .flight-frame { inset: 0; }
   .hero-grid { opacity: .08; transform: none; mask-image: linear-gradient(#000, transparent 80%); }
   .eagle-copy {
-    inset-inline: 18px;
-    bottom: max(108px, calc(env(safe-area-inset-bottom) + 88px));
-    width: auto;
+    left: 50%;
+    bottom: max(112px, calc(env(safe-area-inset-bottom) + 96px));
+    width: calc(100% - 32px);
+    transform: translate3d(-50%, 0, 0);
   }
-  .hero-brand { font-size: clamp(48px, 14vw, 78px); }
-  .eagle-copy h1 { font-size: clamp(24px, 6.5vw, 34px); }
+  .hero-brand { font-size: clamp(44px, 13vw, 72px); }
+  .eagle-copy h1 { font-size: clamp(22px, 6vw, 32px); }
   .hero-corner { display: none; }
   .hero-meta,
   .flight-note {

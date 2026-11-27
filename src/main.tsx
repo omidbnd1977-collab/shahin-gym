@@ -35,9 +35,9 @@ const programs = [
 ];
 
 const coaches = [
-  { initials: 'AR', name: 'آرش رحیمی', role: 'سرمربی · ۱۲ سال تجربه', focus: 'قدرت و آمادگی جسمانی', image: 'https://images.pexels.com/photos/17210046/pexels-photo-17210046.jpeg?cs=srgb&dl=pexels-dogu-tuncer-339534179-17210046.jpg&fm=jpg' },
-  { initials: 'SN', name: 'سارا نوری', role: 'مربی عملکرد · ۸ سال تجربه', focus: 'تمرین بانوان و چربی‌سوزی', image: 'https://images.pexels.com/photos/35649991/pexels-photo-35649991.jpeg?cs=srgb&dl=pexels-achi-murusidze-2064615248-35649991.jpg&fm=jpg' },
-  { initials: 'KM', name: 'کیان مهر', role: 'مربی بدنسازی · ۱۰ سال تجربه', focus: 'عضله‌سازی و آمادگی مسابقات', image: 'https://images.pexels.com/photos/29773579/pexels-photo-29773579.jpeg?cs=srgb&dl=pexels-foadshariyati-29773579.jpg&fm=jpg' },
+  { initials: 'AR', name: 'آرش رحیمی', role: 'سرمربی · ۱۲ سال تجربه', focus: 'قدرت و آمادگی جسمانی', image: 'https://images.pexels.com/photos/17210046/pexels-photo-17210046.jpeg?auto=compress&cs=tinysrgb&w=720' },
+  { initials: 'SN', name: 'سارا نوری', role: 'مربی عملکرد · ۸ سال تجربه', focus: 'تمرین بانوان و چربی‌سوزی', image: 'https://images.pexels.com/photos/35649991/pexels-photo-35649991.jpeg?auto=compress&cs=tinysrgb&w=720' },
+  { initials: 'KM', name: 'کیان مهر', role: 'مربی بدنسازی · ۱۰ سال تجربه', focus: 'عضله‌سازی و آمادگی مسابقات', image: 'https://images.pexels.com/photos/29773579/pexels-photo-29773579.jpeg?auto=compress&cs=tinysrgb&w=720' },
 ];
 
 const plans = [
@@ -63,30 +63,62 @@ function App() {
 
   useEffect(() => {
     const video = videoRef.current;
+    const frame = video?.closest('.flight-frame');
     if (!video) return;
-    video.pause();
-    video.currentTime = 0;
 
-    // Let the page paint first; then prioritize the full hero video for scroll scrubbing.
-    let idleId = 0;
-    let timeoutId = 0;
-    const prioritizeVideo = () => {
-      video.preload = 'auto';
+    const markReady = () => {
+      video.classList.add('is-ready');
+      frame?.classList.add('is-ready');
     };
-    if ('requestIdleCallback' in window) {
-      idleId = window.requestIdleCallback(prioritizeVideo, { timeout: 1600 });
+    const markFailed = () => {
+      video.classList.add('is-failed');
+      frame?.classList.add('is-failed');
+    };
+
+    // Keep the media paused at frame 0 for scrubbing; reveal as soon as a frame exists.
+    const prepare = () => {
+      video.pause();
+      if (video.readyState >= 1 && Number.isFinite(video.duration) && video.currentTime > 0.01) {
+        video.currentTime = 0;
+      }
+      if (video.readyState >= 2) markReady();
+    };
+
+    video.addEventListener('loadedmetadata', prepare);
+    video.addEventListener('loadeddata', markReady);
+    video.addEventListener('canplay', markReady);
+    video.addEventListener('error', markFailed);
+
+    prepare();
+    if (video.readyState >= 2) markReady();
+
+    // Let the page paint first; then prioritize full media for scroll scrubbing.
+    let idleId: number | undefined;
+    let timeoutId: ReturnType<typeof window.setTimeout> | undefined;
+    const prioritizeVideo = () => {
+      if (video.preload !== 'auto') video.preload = 'auto';
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(prioritizeVideo, { timeout: 1200 });
     } else {
-      timeoutId = window.setTimeout(prioritizeVideo, 1000);
+      timeoutId = window.setTimeout(prioritizeVideo, 250);
     }
+
     return () => {
-      if (idleId && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId);
-      if (timeoutId) window.clearTimeout(timeoutId);
+      video.removeEventListener('loadedmetadata', prepare);
+      video.removeEventListener('loadeddata', markReady);
+      video.removeEventListener('canplay', markReady);
+      video.removeEventListener('error', markFailed);
+      if (idleId != null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
+      if (timeoutId != null) window.clearTimeout(timeoutId);
+
     };
   }, []);
 
   useEffect(() => {
     const hero = heroRef.current;
     const video = videoRef.current;
+    const copy = hero?.querySelector<HTMLElement>('.eagle-copy');
     if (!hero || !video) return;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -99,6 +131,7 @@ function App() {
     let seekInFlight = false;
     let desiredTime = 0;
     let hintVisible = true;
+    let lastProgress = -1;
     let cachedTravel = 1;
     let cachedStartY = 0;
 
@@ -114,19 +147,35 @@ function App() {
       if (seekInFlight || !Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 2) return;
       const frameDuration = 1 / 24;
       const target = Math.min(desiredTime, Math.max(0, video.duration - 0.001));
-      if (Math.abs(video.currentTime - target) < frameDuration * 0.65) return;
+      if (Math.abs(video.currentTime - target) < frameDuration * 0.55) return;
       seekInFlight = true;
-      video.currentTime = target;
+      try {
+        video.currentTime = target;
+      } catch {
+        seekInFlight = false;
+      }
     };
 
     const sync = () => {
       raf = 0;
-      const progress = Math.min(1, Math.max(0, (window.scrollY - cachedStartY) / cachedTravel));
+      const raw = Math.min(1, Math.max(0, (window.scrollY - cachedStartY) / cachedTravel));
+      // Slight ease keeps early frames readable, then accelerates into the flight.
+      const progress = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
       if (Number.isFinite(video.duration) && video.duration > 0) {
         desiredTime = progress * video.duration;
         applyLatestSeek();
       }
-      const nextHint = progress < 0.04;
+      if (Math.abs(progress - lastProgress) > 0.01) {
+        lastProgress = progress;
+        hero.style.setProperty('--hero-progress', progress.toFixed(3));
+        if (copy) {
+          const fade = Math.max(0.28, 1 - progress * 0.55);
+          const lift = progress * 18;
+          copy.style.opacity = String(fade);
+          copy.style.transform = `translate3d(-50%, ${lift}px, 0)`;
+        }
+      }
+      const nextHint = raw < 0.05;
       if (nextHint !== hintVisible) {
         hintVisible = nextHint;
         flightHintRef.current?.classList.toggle('is-hidden', !nextHint);
@@ -139,7 +188,7 @@ function App() {
 
     const onSeeked = () => {
       seekInFlight = false;
-      if (Math.abs(video.currentTime - desiredTime) > 0.65 / 24) schedule();
+      if (Math.abs(video.currentTime - desiredTime) > 0.55 / 24) schedule();
     };
 
     const onResize = () => {
@@ -147,16 +196,20 @@ function App() {
       schedule();
     };
 
-    video.addEventListener('loadedmetadata', schedule);
-    video.addEventListener('loadeddata', schedule);
+    const onReady = () => schedule();
+
+    video.addEventListener('loadedmetadata', onReady);
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('canplay', onReady);
     video.addEventListener('seeked', onSeeked);
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
     schedule();
 
     return () => {
-      video.removeEventListener('loadedmetadata', schedule);
-      video.removeEventListener('loadeddata', schedule);
+      video.removeEventListener('loadedmetadata', onReady);
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('canplay', onReady);
       video.removeEventListener('seeked', onSeeked);
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', onResize);
@@ -339,6 +392,7 @@ function App() {
           <div className="hero-vignette" aria-hidden="true" />
           <div className="flight-stage" aria-hidden="true">
             <div className="flight-frame">
+              <div className="flight-fallback" />
               <div className="flight-layer">
                 <video
                   ref={videoRef}
