@@ -1665,18 +1665,24 @@ h2 {
   }
   .reference-frame {
     width: 100%;
+    /* Keep the photograph ratio so duo-light paths stay locked to the bodies. */
+    aspect-ratio: 1402 / 1122;
     border-radius: 0;
     border-inline: 0;
   }
   .reference-header img {
-    object-fit: cover;
-    object-position: center 8%;
+    /* Must match desktop fill mapping — cover/object-position drifts the photo off the SVG. */
+    object-fit: fill;
+    object-position: center top;
+  }
+  .duo-light-overlay {
+    -webkit-mask-image: linear-gradient(to bottom, #fff 78%, transparent 96%);
+    mask-image: linear-gradient(to bottom, #fff 78%, transparent 96%);
   }
   .gymx-marquee {
     position: relative;
     z-index: 2;
-    /* Sit on the dark lower band of the photo instead of leaving empty air under it. */
-    margin-top: -22px;
+    margin-top: -18px;
   }
 
   .section-wrap { width: calc(100% - 36px); }
@@ -1726,8 +1732,8 @@ h2 {
   .reference-header {
     padding-top: 12px;
   }
-  .reference-frame {
-    aspect-ratio: 16 / 10;
+  .gymx-marquee {
+    margin-top: -14px;
   }
   .coach-grid { grid-template-columns: 1fr; }
   .coach-photo { aspect-ratio: 5 / 4; }
