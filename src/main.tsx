@@ -133,63 +133,70 @@ function App() {
     let hintVisible = true;
     let lastProgress = -1;
     let cachedTravel = 1;
-    let cachedStartY = 0;
+    let seekWatchdog = 0;
 
     const measure = () => {
-      cachedStartY = hero.getBoundingClientRect().top + window.scrollY;
       cachedTravel = Math.max(1, hero.offsetHeight - window.innerHeight);
     };
 
     video.pause();
     measure();
 
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(sync);
+    };
+
     const applyLatestSeek = () => {
-      if (seekInFlight || !Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 2) return;
+      if (!Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 1) return;
       const frameDuration = 1 / 30;
       const target = Math.min(desiredTime, Math.max(0, video.duration - 0.001));
-      if (Math.abs(video.currentTime - target) < frameDuration * 0.4) return;
+      if (Math.abs(video.currentTime - target) < frameDuration * 0.35) return;
+      // Stamp latest target every frame; browsers replace an in-flight seek.
       seekInFlight = true;
       try {
-        video.currentTime = target;
+        const fast = video as HTMLVideoElement & { fastSeek?: (t: number) => void };
+        if (typeof fast.fastSeek === 'function') fast.fastSeek(target);
+        else video.currentTime = target;
       } catch {
         seekInFlight = false;
+        return;
       }
+      window.clearTimeout(seekWatchdog);
+      seekWatchdog = window.setTimeout(() => {
+        seekInFlight = false;
+        if (Math.abs(video.currentTime - desiredTime) > frameDuration * 0.35) schedule();
+      }, 120);
     };
 
     const sync = () => {
       raf = 0;
-      const raw = Math.min(1, Math.max(0, (window.scrollY - cachedStartY) / cachedTravel));
-      // Soft cinematic ease-out: steady slow-motion flight, then a gentle settle at the end.
-      const progress = 1 - Math.pow(1 - raw, 1.55);
+      // Live sticky rect keeps scrub 1:1 with scroll (no ease lag).
+      const progress = Math.min(1, Math.max(0, -hero.getBoundingClientRect().top / cachedTravel));
       if (Number.isFinite(video.duration) && video.duration > 0) {
         desiredTime = progress * video.duration;
         applyLatestSeek();
       }
-      if (Math.abs(progress - lastProgress) > 0.004) {
+      if (Math.abs(progress - lastProgress) > 0.003) {
         lastProgress = progress;
         hero.style.setProperty('--hero-progress', progress.toFixed(4));
         if (copy) {
-          const fade = Math.max(0.22, 1 - progress * 0.62);
-          const lift = progress * 28;
-          const drift = progress * 8;
+          const fade = Math.max(0.28, 1 - progress * 0.5);
+          const lift = progress * 22;
           copy.style.opacity = String(fade);
-          copy.style.transform = `translate3d(calc(-50% + ${drift}px), ${lift}px, 0)`;
+          copy.style.transform = `translate3d(-50%, ${lift}px, 0)`;
         }
       }
-      const nextHint = raw < 0.035;
+      const nextHint = progress < 0.04;
       if (nextHint !== hintVisible) {
         hintVisible = nextHint;
         flightHintRef.current?.classList.toggle('is-hidden', !nextHint);
       }
     };
 
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(sync);
-    };
-
     const onSeeked = () => {
       seekInFlight = false;
-      if (Math.abs(video.currentTime - desiredTime) > 0.4 / 30) schedule();
+      window.clearTimeout(seekWatchdog);
+      if (Math.abs(video.currentTime - desiredTime) > 0.35 / 30) schedule();
     };
 
     const onResize = () => {
@@ -197,7 +204,10 @@ function App() {
       schedule();
     };
 
-    const onReady = () => schedule();
+    const onReady = () => {
+      measure();
+      schedule();
+    };
 
     video.addEventListener('loadedmetadata', onReady);
     video.addEventListener('loadeddata', onReady);
@@ -214,6 +224,7 @@ function App() {
       video.removeEventListener('seeked', onSeeked);
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', onResize);
+      window.clearTimeout(seekWatchdog);
       if (raf) cancelAnimationFrame(raf);
       video.pause();
     };
@@ -401,7 +412,7 @@ function App() {
                   src={HERO_VIDEO_SRC}
                   muted
                   playsInline
-                  preload="metadata"
+                  preload="auto"
                   disableRemotePlayback
                 />
               </div>
