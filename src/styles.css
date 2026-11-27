@@ -1660,10 +1660,23 @@ h2 {
   .flight-note { left: 16px; font-size: 11px; }
 
   .reference-header {
-    min-height: 70svh;
+    min-height: 0;
+    padding: 20px 0 0;
+  }
+  .reference-frame {
+    width: 100%;
+    border-radius: 0;
+    border-inline: 0;
   }
   .reference-header img {
-    object-position: center top;
+    object-fit: cover;
+    object-position: center 8%;
+  }
+  .gymx-marquee {
+    position: relative;
+    z-index: 2;
+    /* Sit on the dark lower band of the photo instead of leaving empty air under it. */
+    margin-top: -22px;
   }
 
   .section-wrap { width: calc(100% - 36px); }
@@ -1709,6 +1722,12 @@ h2 {
   .hero-actions .button { width: 100%; }
   .eagle-copy {
     bottom: max(100px, calc(env(safe-area-inset-bottom) + 84px));
+  }
+  .reference-header {
+    padding-top: 12px;
+  }
+  .reference-frame {
+    aspect-ratio: 16 / 10;
   }
   .coach-grid { grid-template-columns: 1fr; }
   .coach-photo { aspect-ratio: 5 / 4; }
