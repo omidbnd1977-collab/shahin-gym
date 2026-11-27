@@ -268,8 +268,8 @@ img, video { display: block; max-width: 100%; }
 /* ---------- Hero ---------- */
 .eagle-stage {
   position: relative;
-  /* Longer runway = smoother professional scrub across the 8s eagle clip. */
-  height: 320vh;
+  /* Extra-long runway = slow-motion cinematic scrub across the 8s eagle clip. */
+  height: 560vh;
   background: #050607;
   --hero-progress: 0;
 }
@@ -351,6 +351,8 @@ img, video { display: block; max-width: 100%; }
   background:
     linear-gradient(90deg, rgba(5, 6, 7, .62) 0%, rgba(5, 6, 7, .12) 28%, rgba(5, 6, 7, 0) 52%, rgba(5, 6, 7, .28) 100%),
     linear-gradient(0deg, rgba(5, 6, 7, .82) 0%, rgba(5, 6, 7, .18) 36%, rgba(5, 6, 7, .22) 100%);
+  opacity: calc(0.88 + (var(--hero-progress) * 0.12));
+  transition: opacity .2s linear;
 }
 
 .flight-stage {
@@ -401,10 +403,11 @@ img, video { display: block; max-width: 100%; }
   object-fit: cover;
   object-position: center 40%;
   opacity: 0;
-  filter: contrast(1.08) saturate(.92) brightness(1.05);
-  transform: scale(1.04);
+  filter: contrast(1.1) saturate(.94) brightness(1.04);
+  transform: scale(calc(1.06 - (var(--hero-progress) * 0.035)));
   backface-visibility: hidden;
   transition: opacity .5s var(--ease);
+  will-change: transform;
 }
 
 .flight-video.is-ready {
@@ -1457,7 +1460,7 @@ h2 {
     padding-inline: 16px;
   }
 
-  .eagle-stage { height: 280vh; }
+  .eagle-stage { height: 480vh; }
   .eagle-sticky { min-height: 0; }
   .flight-frame { inset: 0; }
   .hero-grid { opacity: .08; transform: none; mask-image: linear-gradient(#000, transparent 80%); }

@@ -145,9 +145,9 @@ function App() {
 
     const applyLatestSeek = () => {
       if (seekInFlight || !Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 2) return;
-      const frameDuration = 1 / 24;
+      const frameDuration = 1 / 30;
       const target = Math.min(desiredTime, Math.max(0, video.duration - 0.001));
-      if (Math.abs(video.currentTime - target) < frameDuration * 0.55) return;
+      if (Math.abs(video.currentTime - target) < frameDuration * 0.4) return;
       seekInFlight = true;
       try {
         video.currentTime = target;
@@ -159,23 +159,24 @@ function App() {
     const sync = () => {
       raf = 0;
       const raw = Math.min(1, Math.max(0, (window.scrollY - cachedStartY) / cachedTravel));
-      // Slight ease keeps early frames readable, then accelerates into the flight.
-      const progress = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+      // Soft cinematic ease-out: steady slow-motion flight, then a gentle settle at the end.
+      const progress = 1 - Math.pow(1 - raw, 1.55);
       if (Number.isFinite(video.duration) && video.duration > 0) {
         desiredTime = progress * video.duration;
         applyLatestSeek();
       }
-      if (Math.abs(progress - lastProgress) > 0.01) {
+      if (Math.abs(progress - lastProgress) > 0.004) {
         lastProgress = progress;
-        hero.style.setProperty('--hero-progress', progress.toFixed(3));
+        hero.style.setProperty('--hero-progress', progress.toFixed(4));
         if (copy) {
-          const fade = Math.max(0.28, 1 - progress * 0.55);
-          const lift = progress * 18;
+          const fade = Math.max(0.22, 1 - progress * 0.62);
+          const lift = progress * 28;
+          const drift = progress * 8;
           copy.style.opacity = String(fade);
-          copy.style.transform = `translate3d(-50%, ${lift}px, 0)`;
+          copy.style.transform = `translate3d(calc(-50% + ${drift}px), ${lift}px, 0)`;
         }
       }
-      const nextHint = raw < 0.05;
+      const nextHint = raw < 0.035;
       if (nextHint !== hintVisible) {
         hintVisible = nextHint;
         flightHintRef.current?.classList.toggle('is-hidden', !nextHint);
@@ -188,7 +189,7 @@ function App() {
 
     const onSeeked = () => {
       seekInFlight = false;
-      if (Math.abs(video.currentTime - desiredTime) > 0.55 / 24) schedule();
+      if (Math.abs(video.currentTime - desiredTime) > 0.4 / 30) schedule();
     };
 
     const onResize = () => {
