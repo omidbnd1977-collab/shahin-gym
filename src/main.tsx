@@ -47,7 +47,30 @@ const plans = [
   { name: 'نامحدود', price: '۱۲۹', note: 'برای تحول کامل', features: ['همه امکانات پلن حرفه‌ای', '۴ جلسه مربی خصوصی', 'استراتژی تغذیه', 'رزرو اولویت‌دار کلاس‌ها'], featured: false },
 ];
 
-const HERO_VIDEO_SRC = `${import.meta.env.BASE_URL}assets/2c2c7a27-589b-44ab-8e34-f417b4d747a5-853912ad-4f35-47a8-84e4-0d0553d1bf9e.mp4`;
+const HERO_VIDEO_SRC = `${import.meta.env.BASE_URL}assets/shaheen-flight-lite.mp4`;
+const HERO_POSTER_SRC = `${import.meta.env.BASE_URL}assets/shaheen-poster.jpg`;
+const HEADER_IMAGE_SRC = `${import.meta.env.BASE_URL}assets/gymx-header-final.webp`;
+const ASSET = import.meta.env.BASE_URL;
+
+const POSE_GRID_COLS = 5;
+const POSE_GRID_ROWS = 4;
+const POSE_GRID_TOTAL = POSE_GRID_COLS * POSE_GRID_ROWS;
+
+const poseFigures = [
+  { id: 'pullup', label: 'بارفیکس', src: `${ASSET}assets/poses/pullup.webp` },
+  { id: 'squat', label: 'اسکوات', src: `${ASSET}assets/poses/squat.webp` },
+  { id: 'deadlift', label: 'ددلیفت', src: `${ASSET}assets/poses/deadlift.webp` },
+  { id: 'bench', label: 'پرس سینه', src: `${ASSET}assets/poses/bench.webp` },
+  { id: 'ohp', label: 'پرس سرشانه', src: `${ASSET}assets/poses/ohp.webp` },
+  { id: 'row', label: 'زیربغل هالتر', src: `${ASSET}assets/poses/row.webp` },
+  { id: 'curl', label: 'جلوبازو', src: `${ASSET}assets/poses/curl.webp` },
+  { id: 'lunge', label: 'لانج', src: `${ASSET}assets/poses/lunge.webp` },
+  { id: 'fly', label: 'فلای سینه', src: `${ASSET}assets/poses/fly.webp` },
+  { id: 'raise', label: 'نشر جانب', src: `${ASSET}assets/poses/raise.webp` },
+  { id: 'triceps', label: 'پشت‌بازو', src: `${ASSET}assets/poses/triceps.webp` },
+  { id: 'rdl', label: 'ددلیفت رومانیایی', src: `${ASSET}assets/poses/rdl.webp` },
+  { id: 'legraise', label: 'بالا آوردن پا', src: `${ASSET}assets/poses/legraise.webp` },
+] as const;
 
 function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -61,6 +84,37 @@ function App() {
   const [trainerDashboardOpen, setTrainerDashboardOpen] = useState(false);
   const [memberPortalOpen, setMemberPortalOpen] = useState(false);
   const [accessChoiceOpen, setAccessChoiceOpen] = useState(false);
+  const [activePoseIndex, setActivePoseIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    // Warm pose images only when the manifesto grid approaches the viewport.
+    const stage = document.querySelector('.pose-stage');
+    if (!stage) return;
+    let cancelled = false;
+    const warm = () => {
+      if (cancelled) return;
+      const unique = [...new Set(poseFigures.map((p) => p.src))];
+      unique.forEach((src) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+      });
+    };
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          warm();
+          io.disconnect();
+        }
+      },
+      { rootMargin: '240px 0px' },
+    );
+    io.observe(stage);
+    return () => {
+      cancelled = true;
+      io.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -76,39 +130,34 @@ function App() {
       frame?.classList.add('is-failed');
     };
 
-    // Reveal as soon as a decoded frame exists; continuous scroll sync drives playback.
-    const prepare = () => {
-      if (video.readyState >= 2) markReady();
-    };
-
-    video.addEventListener('loadedmetadata', prepare);
     video.addEventListener('loadeddata', markReady);
     video.addEventListener('canplay', markReady);
     video.addEventListener('error', markFailed);
 
-    prepare();
-    if (video.readyState >= 2) markReady();
-
-    // Let the page paint first; then prioritize full media for scroll scrubbing.
+    // First paint stays light: only start the full video fetch after the page is interactive.
     let idleId: number | undefined;
     let timeoutId: ReturnType<typeof window.setTimeout> | undefined;
-    const prioritizeVideo = () => {
-      if (video.preload !== 'auto') video.preload = 'auto';
+    const warmVideo = () => {
+      if (video.preload === 'auto') return;
+      video.preload = 'auto';
+      try {
+        video.load();
+      } catch {
+        /* ignore */
+      }
     };
     if (typeof window.requestIdleCallback === 'function') {
-      idleId = window.requestIdleCallback(prioritizeVideo, { timeout: 1200 });
+      idleId = window.requestIdleCallback(warmVideo, { timeout: 1800 });
     } else {
-      timeoutId = window.setTimeout(prioritizeVideo, 250);
+      timeoutId = window.setTimeout(warmVideo, 700);
     }
 
     return () => {
-      video.removeEventListener('loadedmetadata', prepare);
       video.removeEventListener('loadeddata', markReady);
       video.removeEventListener('canplay', markReady);
       video.removeEventListener('error', markFailed);
       if (idleId != null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
       if (timeoutId != null) window.clearTimeout(timeoutId);
-
     };
   }, []);
 
@@ -121,113 +170,147 @@ function App() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (reduced.matches) {
       video.pause();
+      hero.classList.add('is-flight-done');
       return;
     }
 
     let raf = 0;
     let hintVisible = true;
-    let lastProgress = -1;
-    let cachedTravel = 1;
-
-    const measure = () => {
-      cachedTravel = Math.max(1, hero.offsetHeight - window.innerHeight);
+    let lastPaint = -1;
+    let touchStartY = 0;
+    let started = false;
+    let done = false;
+    let failSafe = 0;
+    // Keep the viewport on the hero intro while the flight runs.
+    const holdHero = () => {
+      if (done) return;
+      if (window.scrollY > 0) {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      }
     };
 
-    video.pause();
-    video.playbackRate = 1;
-    measure();
-
-    // Continuous decoded playback (playbackRate), not per-frame currentTime seeks.
-    // Repeated MP4 seeks snap to keyframes and look frame-by-frame.
-    const tick = () => {
-      raf = 0;
-      const rect = hero.getBoundingClientRect();
-      const progress = Math.min(1, Math.max(0, -rect.top / cachedTravel));
-      const inView = rect.bottom > 0 && rect.top < window.innerHeight;
-
-      if (Math.abs(progress - lastProgress) > 0.003) {
-        lastProgress = progress;
-        hero.style.setProperty('--hero-progress', progress.toFixed(4));
-        if (copy) {
-          const fade = Math.max(0.28, 1 - progress * 0.5);
-          const lift = progress * 22;
-          copy.style.opacity = String(fade);
-          copy.style.transform = `translate3d(-50%, ${lift}px, 0)`;
-        }
+    const paintProgress = (progress: number) => {
+      if (Math.abs(progress - lastPaint) < 0.002) return;
+      lastPaint = progress;
+      hero.style.setProperty('--hero-progress', progress.toFixed(4));
+      if (copy) {
+        const fade = Math.max(0.2, 1 - progress * 0.58);
+        copy.style.opacity = String(fade);
+        copy.style.transform = `translate3d(-50%, ${progress * 32}px, 0)`;
       }
-
-      const nextHint = progress < 0.04;
+      const nextHint = !started || progress < 0.04;
       if (nextHint !== hintVisible) {
         hintVisible = nextHint;
         flightHintRef.current?.classList.toggle('is-hidden', !nextHint);
       }
+    };
 
-      if (Number.isFinite(video.duration) && video.duration > 0 && video.readyState >= 2) {
-        const target = progress * Math.max(0, video.duration - 0.04);
-        const delta = target - video.currentTime;
-
-        if (progress <= 0.012) {
-          if (!video.paused) video.pause();
-          if (video.currentTime > 0.03) {
-            try {
-              video.currentTime = 0;
-            } catch {
-              /* ignore */
-            }
-          }
-        } else if (delta < -0.28) {
-          // Only seek on meaningful reverse scroll — rare, avoids keyframe stutter.
-          if (!video.paused) video.pause();
-          try {
-            video.currentTime = Math.max(0, target);
-          } catch {
-            /* ignore */
-          }
-        } else if (delta > 0.05) {
-          video.playbackRate = Math.min(2.6, Math.max(0.4, delta * 3.4));
-          if (video.paused) {
-            video.play().catch(() => {
-              /* autoplay may be blocked; muted+inline should allow it */
-            });
-          }
-        } else if (!video.paused) {
-          video.pause();
-        }
-      }
-
-      if (inView || !video.paused) {
-        raf = requestAnimationFrame(tick);
+    const finishFlight = () => {
+      if (done) return;
+      done = true;
+      started = true;
+      hero.classList.add('is-flight-done');
+      document.documentElement.classList.remove('hero-flight-lock');
+      video.pause();
+      video.playbackRate = 1;
+      paintProgress(1);
+      window.clearTimeout(failSafe);
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
       }
     };
 
-    const kick = () => {
+    const tick = () => {
+      raf = 0;
+      if (done) return;
+      holdHero();
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        const progress = Math.min(1, Math.max(0, video.currentTime / video.duration));
+        paintProgress(progress);
+        if (progress >= 0.995 || video.ended) {
+          finishFlight();
+          return;
+        }
+      }
+      if (started && !done) raf = requestAnimationFrame(tick);
+    };
+
+    const beginFlight = () => {
+      if (started || done) return;
+      started = true;
+      document.documentElement.classList.add('hero-flight-lock');
+      holdHero();
+      video.playbackRate = 0.92;
+      video.preload = 'auto';
+      const play = () => {
+        void video.play().catch(() => undefined);
+      };
+      if (video.readyState >= 2) play();
+      else {
+        video.addEventListener('canplay', play, { once: true });
+        // play() itself kicks the network when preload was none — no full reload reset.
+        play();
+      }
+      flightHintRef.current?.classList.add('is-hidden');
+      hintVisible = false;
+      // Never trap the site if media stalls.
+      failSafe = window.setTimeout(() => finishFlight(), Math.max(12000, (video.duration || 8) * 1800));
       if (!raf) raf = requestAnimationFrame(tick);
     };
 
-    const onResize = () => {
-      measure();
-      kick();
+    video.pause();
+    video.playbackRate = 0.92;
+    video.currentTime = 0;
+    paintProgress(0);
+
+    const onWheel = (event: WheelEvent) => {
+      if (done) return;
+      if (event.deltaY <= 0) {
+        if (started) event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      beginFlight();
     };
 
-    const onReady = () => {
-      measure();
-      kick();
+    const onTouchStart = (event: TouchEvent) => {
+      touchStartY = event.touches[0]?.clientY ?? 0;
     };
 
-    video.addEventListener('loadedmetadata', onReady);
-    video.addEventListener('loadeddata', onReady);
-    video.addEventListener('canplay', onReady);
-    window.addEventListener('scroll', kick, { passive: true });
-    window.addEventListener('resize', onResize, { passive: true });
-    kick();
+    const onTouchMove = (event: TouchEvent) => {
+      if (done) return;
+      const y = event.touches[0]?.clientY ?? touchStartY;
+      const draggingUp = y < touchStartY - 6;
+      if (!draggingUp && !started) return;
+      event.preventDefault();
+      if (draggingUp) beginFlight();
+    };
+
+    const onScroll = () => {
+      if (!done) holdHero();
+    };
+
+    const onEnded = () => finishFlight();
+    const onError = () => finishFlight();
+
+    video.addEventListener('ended', onEnded);
+    video.addEventListener('error', onError);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('scroll', onScroll, { passive: true });
 
     return () => {
-      video.removeEventListener('loadedmetadata', onReady);
-      video.removeEventListener('loadeddata', onReady);
-      video.removeEventListener('canplay', onReady);
-      window.removeEventListener('scroll', kick);
-      window.removeEventListener('resize', onResize);
+      video.removeEventListener('ended', onEnded);
+      video.removeEventListener('error', onError);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('scroll', onScroll);
+      window.clearTimeout(failSafe);
       if (raf) cancelAnimationFrame(raf);
+      document.documentElement.classList.remove('hero-flight-lock');
       video.pause();
       video.playbackRate = 1;
     };
@@ -413,9 +496,10 @@ function App() {
                   ref={videoRef}
                   className="flight-video"
                   src={HERO_VIDEO_SRC}
+                  poster={HERO_POSTER_SRC}
                   muted
                   playsInline
-                  preload="auto"
+                  preload="none"
                   disableRemotePlayback
                 />
               </div>
@@ -443,10 +527,10 @@ function App() {
       <section className="reference-header" id="main-content" aria-label="هدر تصویری باشگاه شاهین">
         <div className="reference-frame">
           <img
-            src={`${import.meta.env.BASE_URL}gymx-header-final.png?user=20261101`}
+            src={HEADER_IMAGE_SRC}
             alt="تمرین قدرتی بانوان و آقایان در باشگاه شاهین"
-            width={1402}
-            height={1122}
+            width={1600}
+            height={1280}
             loading="lazy"
             decoding="async"
             fetchPriority="low"
@@ -477,15 +561,57 @@ function App() {
       </div>
 
       <section className="manifesto" id="about">
-        <div className="section-wrap two-col">
-          <div className="manifesto-title">
+        <div className="section-wrap manifesto-layout">
+          <div className="manifesto-copy">
             <p className="eyebrow dark">استاندارد شاهین</p>
             <h2>برای<br /><em>بی‌رقم‌ها.</em></h2>
-          </div>
-          <div className="manifesto-copy">
             <p className="lead">اینجا فقط یک باشگاه نیست؛ میدان اثبات آدم‌هایی است که نمی‌خواهند مثل قبل بمانند.</p>
             <p>باشگاه بدنسازی شاهین، تمرین حرفه‌ای، جامعه‌ای قدرتمند و استانداردی بی‌رقیب را زیر یک سقف جمع کرده است. هر تکرار هدفی دارد و هر جلسه شما را یک قدم جلوتر می‌برد.</p>
             <a className="text-link" href="#programs" onClick={(e) => { e.preventDefault(); scrollTo('programs'); }}>فلسفه ما <Icon name="arrow" size={16} /></a>
+          </div>
+
+          <div
+            className="pose-stage"
+            onPointerLeave={() => {
+              setActivePoseIndex(null);
+              const focused = document.activeElement;
+              if (focused instanceof HTMLElement && focused.classList.contains('pose-cell')) {
+                focused.blur();
+              }
+            }}
+          >
+            <div
+              className="pose-grid"
+              style={{ ['--pose-cols' as string]: POSE_GRID_COLS }}
+              aria-label="نمایش فیگورهای تمرینی"
+            >
+              {Array.from({ length: POSE_GRID_TOTAL }, (_, index) => {
+                const pose = poseFigures[index % poseFigures.length];
+                const isActive = activePoseIndex === index;
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    className={`pose-cell${isActive ? ' is-active' : ''}`}
+                    aria-label={`نمایش ${pose.label}`}
+                    onPointerEnter={() => setActivePoseIndex(index)}
+                    onFocus={() => setActivePoseIndex(index)}
+                    onBlur={() => setActivePoseIndex((current) => (current === index ? null : current))}
+                  >
+                    <img
+                      className="pose-cell-img"
+                      src={pose.src}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      fetchPriority="low"
+                      draggable={false}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <p className="pose-hint">روی خانه‌ها بروید</p>
           </div>
         </div>
         <div className="stats section-wrap">
