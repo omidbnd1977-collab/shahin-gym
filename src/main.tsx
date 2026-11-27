@@ -47,7 +47,7 @@ const plans = [
   { name: 'نامحدود', price: '۱۲۹', note: 'برای تحول کامل', features: ['همه امکانات پلن حرفه‌ای', '۴ جلسه مربی خصوصی', 'استراتژی تغذیه', 'رزرو اولویت‌دار کلاس‌ها'], featured: false },
 ];
 
-const HERO_VIDEO_SRC = `${import.meta.env.BASE_URL}assets/shaheen-flight-lite.mp4`;
+const HERO_VIDEO_SRC = `${import.meta.env.BASE_URL}assets/shaheen-flight-lite.mp4?v=scrub2`;
 const HERO_POSTER_SRC = `${import.meta.env.BASE_URL}assets/shaheen-poster.jpg`;
 const HEADER_IMAGE_SRC = `${import.meta.env.BASE_URL}assets/gymx-header-final.webp`;
 const ASSET = import.meta.env.BASE_URL;
@@ -139,17 +139,14 @@ function App() {
     let timeoutId: ReturnType<typeof window.setTimeout> | undefined;
     const warmVideo = () => {
       if (video.preload === 'auto') return;
+      // Flip preload only — avoid video.load() which resets and drops early seeks.
       video.preload = 'auto';
-      try {
-        video.load();
-      } catch {
-        /* ignore */
-      }
     };
+    // Start warming soon so the first scroll already has buffered frames.
     if (typeof window.requestIdleCallback === 'function') {
-      idleId = window.requestIdleCallback(warmVideo, { timeout: 1800 });
+      idleId = window.requestIdleCallback(warmVideo, { timeout: 500 });
     } else {
-      timeoutId = window.setTimeout(warmVideo, 700);
+      timeoutId = window.setTimeout(warmVideo, 120);
     }
 
     return () => {
@@ -177,101 +174,102 @@ function App() {
     let raf = 0;
     let hintVisible = true;
     let lastPaint = -1;
+    let travel = 1;
+    let heroTop = 0;
     let touchStartY = 0;
-    let started = false;
-    let done = false;
-    let failSafe = 0;
-    // Keep the viewport on the hero intro while the flight runs.
-    const holdHero = () => {
-      if (done) return;
-      if (window.scrollY > 0) {
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    let flightDone = false;
+    let pendingProgress = 0;
+    let seekInFlight = false;
+    let seekWatchdog = 0;
+
+    const measure = () => {
+      travel = Math.max(1, hero.offsetHeight - window.innerHeight);
+      heroTop = hero.getBoundingClientRect().top + window.scrollY;
+    };
+
+    const heroEnd = () => heroTop + travel;
+    const scrollProgress = () => Math.min(1, Math.max(0, (window.scrollY - heroTop) / travel));
+    const isFlightDone = () => flightDone || lastPaint >= 0.995;
+
+    const markDone = () => {
+      if (flightDone) return;
+      flightDone = true;
+      hero.classList.add('is-flight-done');
+    };
+
+    const holdInsideHero = () => {
+      if (isFlightDone()) return;
+      const end = heroEnd();
+      if (window.scrollY > end) {
+        window.scrollTo({ top: end, left: 0, behavior: 'auto' });
       }
     };
 
-    const paintProgress = (progress: number) => {
-      if (Math.abs(progress - lastPaint) < 0.002) return;
+    const paint = (progress: number) => {
+      if (Math.abs(progress - lastPaint) < 0.0015) return;
       lastPaint = progress;
       hero.style.setProperty('--hero-progress', progress.toFixed(4));
       if (copy) {
-        const fade = Math.max(0.2, 1 - progress * 0.58);
-        copy.style.opacity = String(fade);
-        copy.style.transform = `translate3d(-50%, ${progress * 32}px, 0)`;
+        copy.style.opacity = String(Math.max(0.22, 1 - progress * 0.55));
+        copy.style.transform = `translate3d(-50%, ${progress * 28}px, 0)`;
       }
-      const nextHint = !started || progress < 0.04;
+      const nextHint = progress < 0.04;
       if (nextHint !== hintVisible) {
         hintVisible = nextHint;
         flightHintRef.current?.classList.toggle('is-hidden', !nextHint);
       }
+      if (progress >= 0.995) markDone();
     };
 
-    const finishFlight = () => {
-      if (done) return;
-      done = true;
-      started = true;
-      hero.classList.add('is-flight-done');
-      document.documentElement.classList.remove('hero-flight-lock');
-      video.pause();
-      video.playbackRate = 1;
-      paintProgress(1);
-      window.clearTimeout(failSafe);
-      if (raf) {
-        cancelAnimationFrame(raf);
-        raf = 0;
+    // Coalesced 1:1 scrub: always keep the latest scroll target; never stack seeks.
+    const applySeek = (progress = pendingProgress) => {
+      pendingProgress = progress;
+      if (!Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 1) return;
+      const target = progress * Math.max(0, video.duration - 0.001);
+      if (Math.abs(video.currentTime - target) < 1 / 40) {
+        seekInFlight = false;
+        return;
       }
+      if (seekInFlight) return;
+      seekInFlight = true;
+      if (!video.paused) video.pause();
+      video.playbackRate = 1;
+      try {
+        video.currentTime = target;
+      } catch {
+        seekInFlight = false;
+        window.clearTimeout(seekWatchdog);
+        seekWatchdog = window.setTimeout(() => applySeek(pendingProgress), 40);
+        return;
+      }
+      window.clearTimeout(seekWatchdog);
+      seekWatchdog = window.setTimeout(() => {
+        seekInFlight = false;
+        applySeek(pendingProgress);
+      }, 120);
     };
 
     const tick = () => {
       raf = 0;
-      if (done) return;
-      holdHero();
-      if (Number.isFinite(video.duration) && video.duration > 0) {
-        const progress = Math.min(1, Math.max(0, video.currentTime / video.duration));
-        paintProgress(progress);
-        if (progress >= 0.995 || video.ended) {
-          finishFlight();
-          return;
-        }
-      }
-      if (started && !done) raf = requestAnimationFrame(tick);
+      measure();
+      holdInsideHero();
+      const progress = scrollProgress();
+      paint(progress);
+      applySeek(progress);
     };
 
-    const beginFlight = () => {
-      if (started || done) return;
-      started = true;
-      document.documentElement.classList.add('hero-flight-lock');
-      holdHero();
-      video.playbackRate = 0.92;
-      video.preload = 'auto';
-      const play = () => {
-        void video.play().catch(() => undefined);
-      };
-      if (video.readyState >= 2) play();
-      else {
-        video.addEventListener('canplay', play, { once: true });
-        // play() itself kicks the network when preload was none — no full reload reset.
-        play();
-      }
-      flightHintRef.current?.classList.add('is-hidden');
-      hintVisible = false;
-      // Never trap the site if media stalls.
-      failSafe = window.setTimeout(() => finishFlight(), Math.max(12000, (video.duration || 8) * 1800));
+    const schedule = () => {
       if (!raf) raf = requestAnimationFrame(tick);
     };
 
-    video.pause();
-    video.playbackRate = 0.92;
-    video.currentTime = 0;
-    paintProgress(0);
-
     const onWheel = (event: WheelEvent) => {
-      if (done) return;
-      if (event.deltaY <= 0) {
-        if (started) event.preventDefault();
-        return;
+      if (event.deltaY <= 0 || isFlightDone()) return;
+      measure();
+      if (window.scrollY >= heroEnd() - 2) {
+        event.preventDefault();
+        window.scrollTo({ top: heroEnd(), left: 0, behavior: 'auto' });
+        schedule();
       }
-      event.preventDefault();
-      beginFlight();
     };
 
     const onTouchStart = (event: TouchEvent) => {
@@ -279,40 +277,70 @@ function App() {
     };
 
     const onTouchMove = (event: TouchEvent) => {
-      if (done) return;
+      if (isFlightDone()) return;
       const y = event.touches[0]?.clientY ?? touchStartY;
-      const draggingUp = y < touchStartY - 6;
-      if (!draggingUp && !started) return;
-      event.preventDefault();
-      if (draggingUp) beginFlight();
+      if (y >= touchStartY - 2) return;
+      measure();
+      if (window.scrollY >= heroEnd() - 2) {
+        event.preventDefault();
+        window.scrollTo({ top: heroEnd(), left: 0, behavior: 'auto' });
+        schedule();
+      }
     };
 
     const onScroll = () => {
-      if (!done) holdHero();
+      holdInsideHero();
+      schedule();
     };
 
-    const onEnded = () => finishFlight();
-    const onError = () => finishFlight();
+    const onResize = () => {
+      measure();
+      schedule();
+    };
 
-    video.addEventListener('ended', onEnded);
-    video.addEventListener('error', onError);
+    const onReady = () => {
+      measure();
+      schedule();
+    };
+
+    video.pause();
+    video.playbackRate = 1;
+    measure();
+    paint(scrollProgress());
+    applySeek(scrollProgress());
+
+    const onSeeked = () => {
+      seekInFlight = false;
+      window.clearTimeout(seekWatchdog);
+      applySeek(pendingProgress);
+    };
+
+    video.addEventListener('loadedmetadata', onReady);
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('canplay', onReady);
+    video.addEventListener('seeked', onSeeked);
+    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    schedule();
 
     return () => {
-      video.removeEventListener('ended', onEnded);
-      video.removeEventListener('error', onError);
+      video.removeEventListener('loadedmetadata', onReady);
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('canplay', onReady);
+      video.removeEventListener('seeked', onSeeked);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('scroll', onScroll);
-      window.clearTimeout(failSafe);
+      window.removeEventListener('resize', onResize);
+      window.clearTimeout(seekWatchdog);
       if (raf) cancelAnimationFrame(raf);
-      document.documentElement.classList.remove('hero-flight-lock');
       video.pause();
       video.playbackRate = 1;
+      hero.classList.remove('is-flight-done');
     };
   }, []);
 
@@ -499,7 +527,7 @@ function App() {
                   poster={HERO_POSTER_SRC}
                   muted
                   playsInline
-                  preload="none"
+                  preload="auto"
                   disableRemotePlayback
                 />
               </div>

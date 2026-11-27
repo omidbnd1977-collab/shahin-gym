@@ -27,15 +27,6 @@ html {
   background: var(--ink);
 }
 
-/* While the cinematic eagle flight plays, the rest of the site stays gated. */
-html.hero-flight-lock,
-html.hero-flight-lock body {
-  overflow: hidden;
-  height: 100%;
-  overscroll-behavior: none;
-  touch-action: none;
-}
-
 body {
   margin: 0;
   background: var(--ink);
@@ -276,16 +267,18 @@ img, video { display: block; max-width: 100%; }
 /* ---------- Hero ---------- */
 .eagle-stage {
   position: relative;
-  height: 100svh;
-  height: 100dvh;
+  /* Sticky runway: scroll progress maps to continuous flight; next section waits until done. */
+  height: 260vh;
   background: #050607;
   --hero-progress: 0;
   z-index: 2;
 }
 
 .eagle-sticky {
-  position: relative;
-  height: 100%;
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  height: 100dvh;
   overflow: hidden;
   color: var(--text);
   transform-style: preserve-3d;
