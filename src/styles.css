@@ -277,13 +277,11 @@ img, video { display: block; max-width: 100%; }
 .eagle-sticky {
   position: sticky;
   top: 0;
-  height: 100vh;
   height: 100svh;
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   color: var(--text);
-  transform-style: preserve-3d;
   background:
     radial-gradient(ellipse at 50% 38%, rgba(222, 23, 2, .18), transparent 46%),
     radial-gradient(ellipse at 70% 55%, rgba(255, 255, 255, .04), transparent 40%),
@@ -1631,19 +1629,19 @@ h2 {
     padding-top: env(safe-area-inset-top);
   }
 
-  /* Longer sticky runway so mobile scrub feels cinematic and 1:1 with touch scroll. */
-  .eagle-stage { height: 320vh; }
+  /* Use svh only — mixed vh/dvh breaks scrub travel math when the URL bar moves. */
+  .eagle-stage { height: 300svh; }
   .eagle-sticky {
     min-height: 0;
     height: 100svh;
-    height: 100dvh;
   }
   .flight-frame { inset: 0; }
   .flight-video {
     object-position: center 32%;
-    /* Lighter transform work on phones. */
     transform: scale(calc(1.04 - (var(--hero-progress) * 0.025)));
+    will-change: auto;
   }
+  .perched-eagle { will-change: auto; }
   .hero-grid { opacity: .08; transform: none; mask-image: linear-gradient(#000, transparent 80%); }
   .eagle-copy {
     left: 50%;
@@ -1705,7 +1703,7 @@ h2 {
 }
 
 @media (max-width: 520px) {
-  .eagle-stage { height: 340vh; }
+  .eagle-stage { height: 320svh; }
   .hero-brand { font-size: clamp(42px, 16vw, 64px); }
   .hero-actions { width: 100%; }
   .hero-actions .button { width: 100%; }

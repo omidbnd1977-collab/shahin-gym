@@ -161,6 +161,7 @@ function App() {
   useEffect(() => {
     const hero = heroRef.current;
     const video = videoRef.current;
+    const sticky = hero?.querySelector<HTMLElement>('.eagle-sticky');
     const copy = hero?.querySelector<HTMLElement>('.eagle-copy');
     if (!hero || !video) return;
 
@@ -178,23 +179,24 @@ function App() {
     let heroTop = 0;
     let touchStartY = 0;
     let flightDone = false;
+    let mediaUnlocked = false;
     let pendingProgress = 0;
     let seekInFlight = false;
     let seekWatchdog = 0;
+    let activeUntil = 0;
 
-    const viewportHeight = () => {
-      // Mobile browser chrome changes innerHeight; visualViewport stays stable for scrub math.
-      const vv = window.visualViewport?.height;
-      return Math.max(1, vv || window.innerHeight);
-    };
+    const readingScrollY = () =>
+      window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
 
     const measure = () => {
-      travel = Math.max(1, hero.offsetHeight - viewportHeight());
-      heroTop = hero.getBoundingClientRect().top + window.scrollY;
+      // Sticky height is the true viewport slice — more reliable than vv/innerHeight on phones.
+      const stickyH = Math.max(1, sticky?.offsetHeight || window.innerHeight);
+      travel = Math.max(1, hero.offsetHeight - stickyH);
+      heroTop = hero.getBoundingClientRect().top + readingScrollY();
     };
 
     const heroEnd = () => heroTop + travel;
-    const scrollProgress = () => Math.min(1, Math.max(0, (window.scrollY - heroTop) / travel));
+    const scrollProgress = () => Math.min(1, Math.max(0, (readingScrollY() - heroTop) / travel));
     const isFlightDone = () => flightDone || lastPaint >= 0.995;
 
     const markDone = () => {
@@ -206,13 +208,12 @@ function App() {
     const holdInsideHero = () => {
       if (isFlightDone()) return;
       const end = heroEnd();
-      if (window.scrollY > end) {
+      if (readingScrollY() > end) {
         window.scrollTo({ top: end, left: 0, behavior: 'auto' });
       }
     };
 
     const paint = (progress: number) => {
-      if (Math.abs(progress - lastPaint) < 0.0015) return;
       lastPaint = progress;
       hero.style.setProperty('--hero-progress', progress.toFixed(4));
       if (copy) {
@@ -224,15 +225,15 @@ function App() {
         hintVisible = nextHint;
         flightHintRef.current?.classList.toggle('is-hidden', !nextHint);
       }
-      if (progress >= 0.995) markDone();
+      if (progress >= 0.995 || readingScrollY() >= heroEnd() - 1) markDone();
     };
 
-    // Coalesced 1:1 scrub: always keep the latest scroll target; never stack seeks.
+    // Coalesce seeks: paint every frame, seek only one at a time to the latest target.
     const applySeek = (progress = pendingProgress) => {
       pendingProgress = progress;
       if (!Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 1) return;
       const target = progress * Math.max(0, video.duration - 0.001);
-      if (Math.abs(video.currentTime - target) < 1 / 40) {
+      if (Math.abs(video.currentTime - target) < 1 / 36) {
         seekInFlight = false;
         return;
       }
@@ -245,57 +246,89 @@ function App() {
       } catch {
         seekInFlight = false;
         window.clearTimeout(seekWatchdog);
-        seekWatchdog = window.setTimeout(() => applySeek(pendingProgress), 40);
+        seekWatchdog = window.setTimeout(() => applySeek(pendingProgress), 32);
         return;
       }
       window.clearTimeout(seekWatchdog);
+      // If seeked never fires (common on some mobile WebViews), unblock and retry.
       seekWatchdog = window.setTimeout(() => {
         seekInFlight = false;
         applySeek(pendingProgress);
-      }, 120);
+        schedule(120);
+      }, 140);
+    };
+
+    const unlockMedia = () => {
+      if (mediaUnlocked) return;
+      mediaUnlocked = true;
+      // iOS often refuses seeks until a user-gesture play() has happened once.
+      const p = video.play();
+      if (p && typeof p.then === 'function') {
+        void p.then(() => {
+          video.pause();
+        }).catch(() => undefined);
+      } else {
+        video.pause();
+      }
     };
 
     const tick = () => {
       raf = 0;
-      measure();
-      holdInsideHero();
-      const progress = scrollProgress();
-      paint(progress);
-      applySeek(progress);
+      try {
+        measure();
+        holdInsideHero();
+        const progress = scrollProgress();
+        paint(progress);
+        applySeek(progress);
+      } catch {
+        /* keep the loop alive even if a seek throws */
+      }
+
+      // Keep a short momentum window after scroll/touch so mobile flings stay synced,
+      // without burning RAF forever while the page sits idle on the hero.
+      if (!isFlightDone() && (seekInFlight || performance.now() < activeUntil)) {
+        raf = requestAnimationFrame(tick);
+      }
     };
 
-    const schedule = () => {
+    const schedule = (holdMs = 220) => {
+      activeUntil = Math.max(activeUntil, performance.now() + holdMs);
       if (!raf) raf = requestAnimationFrame(tick);
     };
 
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY <= 0 || isFlightDone()) return;
       measure();
-      if (window.scrollY >= heroEnd() - 2) {
+      schedule();
+      if (readingScrollY() >= heroEnd() - 2) {
         event.preventDefault();
         window.scrollTo({ top: heroEnd(), left: 0, behavior: 'auto' });
-        schedule();
       }
     };
 
     const onTouchStart = (event: TouchEvent) => {
       touchStartY = event.touches[0]?.clientY ?? 0;
+      unlockMedia();
+      schedule(400);
     };
 
     const onTouchMove = (event: TouchEvent) => {
       if (isFlightDone()) return;
       const y = event.touches[0]?.clientY ?? touchStartY;
-      const draggingUp = y < touchStartY - 4;
+      const draggingUp = y < touchStartY - 3;
       measure();
-      schedule();
+      schedule(400);
       if (!draggingUp) return;
-      if (window.scrollY >= heroEnd() - 2) {
+      if (readingScrollY() >= heroEnd() - 2) {
         event.preventDefault();
         window.scrollTo({ top: heroEnd(), left: 0, behavior: 'auto' });
       }
     };
 
-    const onTouchEnd = () => schedule();
+    const onPointerDown = () => {
+      unlockMedia();
+      schedule(400);
+    };
 
     const onScroll = () => {
       holdInsideHero();
@@ -312,45 +345,51 @@ function App() {
       schedule();
     };
 
+    const onSeeked = () => {
+      seekInFlight = false;
+      window.clearTimeout(seekWatchdog);
+      applySeek(pendingProgress);
+      schedule(80);
+    };
+
+    const onVideoError = () => {
+      // Never trap the page if media fails on mobile networks.
+      markDone();
+    };
+
     video.pause();
     video.playbackRate = 1;
     measure();
     paint(scrollProgress());
     applySeek(scrollProgress());
 
-    const onSeeked = () => {
-      seekInFlight = false;
-      window.clearTimeout(seekWatchdog);
-      applySeek(pendingProgress);
-    };
-
     video.addEventListener('loadedmetadata', onReady);
     video.addEventListener('loadeddata', onReady);
     video.addEventListener('canplay', onReady);
     video.addEventListener('seeked', onSeeked);
+    video.addEventListener('error', onVideoError);
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
     window.visualViewport?.addEventListener('resize', onResize);
-    window.visualViewport?.addEventListener('scroll', onScroll);
-    schedule();
+    schedule(80);
 
     return () => {
       video.removeEventListener('loadedmetadata', onReady);
       video.removeEventListener('loadeddata', onReady);
       video.removeEventListener('canplay', onReady);
       video.removeEventListener('seeked', onSeeked);
+      video.removeEventListener('error', onVideoError);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);
-      window.visualViewport?.removeEventListener('scroll', onScroll);
       window.clearTimeout(seekWatchdog);
       if (raf) cancelAnimationFrame(raf);
       video.pause();
@@ -544,6 +583,7 @@ function App() {
                   playsInline
                   preload="auto"
                   disableRemotePlayback
+                  {...{ 'webkit-playsinline': 'true' }}
                 />
               </div>
               <div ref={perchedRef} className="perched-eagle" />
