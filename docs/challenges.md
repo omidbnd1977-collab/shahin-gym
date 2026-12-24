@@ -4,6 +4,8 @@ The public page is accessible at `/#challenges`, and the site navigation, traine
 
 The separate route `/#challenges-preview` offers an explicitly labeled, browser-memory-only demo with fictional records and sample roles. It never uses the production API, and leaving or reloading the preview resets its data. While no production database path is explicitly configured, the main Challenges link automatically opens this demo. Once a database path is configured, it displays real data instead; if a configured database fails, the live page only offers an optional preview link. The sample events are generated in memory and never inserted into the real database. Do not enter real information in it.
 
+Challenge cards and detail views include locally hosted, AI-generated illustrative fitness photos. Demo events have individual images; new events automatically get a representative cover based on their title and category. They are illustrative, not photos of actual club members.
+
 ## Local development
 
 Use Node.js 22.13+ (Node 24 recommended). Run:

@@ -51,6 +51,25 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
     <div className="ch-dialog-inner"><header><h2>{title}</h2><button className="ch-icon" onClick={onClose} aria-label="بستن"><Symbol name="close"/></button></header>{children}</div>
   </dialog>;
 }
+// The 12 photos are a 3-column × 4-row local image atlas. Each cell has the same 2:1 aspect ratio.
+const DEMO_COVERS: Record<string,number> = {pullup:0,endurance:1,squat:2,rope:3,'team-one':4,'team-two':5,reg:6,plank:7,dumbbell:8,relay:9,active:10,archived:11};
+function coverIndex(c:Challenge) {
+  if(Object.prototype.hasOwnProperty.call(DEMO_COVERS,c.id))return DEMO_COVERS[c.id];
+  if(c.status==='completed')return 11;
+  const title=c.title.replace(/[\s\u200c\u200d-]/g,'');
+  if(title.includes('بارفیکس'))return 0;
+  if(title.includes('اسکوات'))return 2;
+  if(title.includes('طناب'))return 3;
+  if(title.includes('تعادل'))return 6;
+  if(title.includes('پلانک')||title.includes('ثباتمرکزی'))return 7;
+  if(title.includes('دمبل'))return 8;
+  if(title.includes('تیمی'))return 9;
+  return ({'قدرتی':8,'استقامت':1,'مهارتی':5,'گروهی':4,'آمادگی جسمانی':6} as Record<string,number>)[c.category]??10;
+}
+function ChallengeCover({c}:{c:Challenge}) {
+  const idx=coverIndex(c);
+  return <div className="ch-cover" role="img" aria-label={'تصویر نمایشی چالش: '+c.title} style={{backgroundPosition:`${(idx%3)*50}% ${Math.floor(idx/3)*100/3}%`}}/>;
+}
 function Bounds({c}:{c:Challenge}) {
   const range=(min:number|null,max:number|null,unit:string)=>min==null&&max==null?'بدون محدودیت':min==null?`تا ${fa(max!)} ${unit}`:max==null?`از ${fa(min)} ${unit}`:`${fa(min)} تا ${fa(max)} ${unit}`;
   return <dl className="ch-facts"><div><dt>رده سنی</dt><dd>{range(c.minAge,c.maxAge,'سال')}</dd></div><div><dt>رده وزنی</dt><dd>{range(c.minWeight,c.maxWeight,'کیلوگرم')}</dd></div><div><dt>سطح</dt><dd>{c.level}</dd></div><div><dt>ظرفیت</dt><dd>{c.capacity==null?'نامحدود':`${fa(Math.max(0,c.capacity-c.registrations))} جای خالی`}</dd></div></dl>;
@@ -98,6 +117,7 @@ export default function Challenges({onExit,onPreview,demo=false}:{onExit:()=>voi
     const roundTotal=round?data.challenges.filter(e=>e.roundId===round.id).reduce((s,e)=>s+e.votes,0):0;
     const share=roundTotal?Math.round(c.votes/roundTotal*100):0;
     return <article className="ch-event" key={c.id}>
+      <ChallengeCover c={c}/>
       <div className="ch-card-top"><span className="ch-category"><Symbol name="trophy" size={18}/>{c.category}</span><span className={'ch-status ch-status-'+c.status}>{statusLabel(c)}</span></div>
       <button className="ch-event-title" onClick={()=>setDetailId(c.id)}>{c.title}<Symbol name="arrow" size={20}/></button>
       <p className="ch-description">{c.description}</p>
@@ -134,7 +154,7 @@ export default function Challenges({onExit,onPreview,demo=false}:{onExit:()=>voi
         {shown.some(c=>c.status!=='proposed')&&<section className="ch-round"><div className="ch-section-head"><div><h2>چالش‌های باشگاه</h2><p>برنامه‌ها و نتیجه‌های رقابت‌های شاهین</p></div></div><div className="ch-grid">{shown.filter(c=>c.status!=='proposed').map(c=>card(c,c.roundId?roundMap.get(c.roundId):undefined))}</div></section>}
         {!shown.length&&!data.rounds.some(r=>staff&&!r.winnerId&&!r.cancelledAt&&filter==='all'&&!search)&&<div className="ch-empty"><Symbol name="trophy" size={42}/><h2>{!available?'چالش‌های واقعی هنوز فعال نیستند':search||filter!=='all'?'چالشی با این فیلتر نیست':'هنوز چالشی منتشر نشده است'}</h2><p>{!available?'پس از اتصال سرویس ذخیره‌سازی، چالش‌های واقعی در اینجا نمایش داده می‌شوند.':staff?'اولین چالش باشگاه را ایجاد کنید.':'چالش‌های جدید به‌محض انتشار در اینجا نمایش داده می‌شوند.'}</p>{staff&&<button className="ch-primary" onClick={()=>{setEditing(null);setDialog('event');}}>ساخت چالش</button>}</div>}
       </>}
-      <footer className="ch-footer">رده‌های سنی و وزنی صرفاً برای شرایط منصفانه شرکت در رقابت‌اند؛ اطلاعات فردی اعضا عمومی نمی‌شود.</footer>
+      <footer className="ch-footer">رده‌های سنی و وزنی صرفاً برای شرایط منصفانه شرکت در رقابت‌اند؛ اطلاعات فردی اعضا عمومی نمی‌شود. تصاویر چالش‌ها نمایشی هستند.</footer>
     </main>
     {dialog==='login'&&!demo&&<LoginDialog onClose={()=>setDialog(null)} onLogin={d=>{setData(d);setDialog(null);setError('');setNotice('خوش آمدید!');}}/>}
     {dialog==='password'&&!demo&&<PasswordDialog onClose={()=>setDialog(null)} onDone={()=>{setDialog(null);setNotice('رمز عبور تغییر کرد.');}}/>}
@@ -231,6 +251,7 @@ function DetailDialog({c,me,staff,round,onClose,onLogin,onEdit,onChanged,onState
   async function status(next:Status){if(!window.confirm(next==='cancelled'?'از لغو چالش مطمئن هستید؟':'وضعیت چالش تغییر کند؟'))return;setBusy(true);setError('');try{onState(await api<ChallengeState>(`/events/${c.id}/status`,'POST',{status:next,result}));}catch(e){setError(errText(e));}finally{setBusy(false);}}
   async function showParticipants(){setBusy(true);setError('');try{setParticipants((await api<{participants:Participant[]}>(`/events/${c.id}/participants`)).participants);}catch(e){setError(errText(e));}finally{setBusy(false);}}
   return <Modal title={c.title} onClose={onClose}><div className="ch-detail">
+    <ChallengeCover c={c}/>
     <div className="ch-card-top"><span className={'ch-status ch-status-'+c.status}>{c.status==='proposed'&&!round?.open?'در انتظار اعلام نتیجه':STATUS[c.status]}</span><span>{c.organizer} · {c.category}</span></div>
     <p className="ch-preline">{c.description}</p><Bounds c={c}/>
     <dl className="ch-detail-facts"><div><dt>شروع</dt><dd>{fmt(c.startsAt)}</dd></div><div><dt>پایان</dt><dd>{fmt(c.endsAt)}</dd></div><div><dt>مهلت ثبت‌نام</dt><dd>{fmt(c.registrationUntil)}</dd></div>{c.location&&<div><dt>محل</dt><dd>{c.location}</dd></div>}{c.prize&&<div><dt>جایزه</dt><dd>{c.prize}</dd></div>}</dl>
