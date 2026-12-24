@@ -279,8 +279,11 @@ img, video { display: block; max-width: 100%; }
   top: 0;
   height: 100svh;
   height: 100dvh;
+  /* Clip the artwork without trapping wheel/touch scroll inside the sticky hero.
+     Older browsers fall back to hidden with normal scroll chaining. */
   overflow: hidden;
-  overscroll-behavior: none;
+  overflow: clip;
+  overscroll-behavior: auto;
   color: var(--text);
   background:
     radial-gradient(ellipse at 50% 38%, rgba(222, 23, 2, .18), transparent 46%),

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { scrollProgress, frameAt, sheetTile, previewTile, FLIGHT_FRAMES, SHEET_COUNT } from '../src/hero-scroll.ts';
 
 test('original scene begins immediately, ends at native sticky release and reverses with scroll', () => {
@@ -19,4 +20,14 @@ test('all 192 chronological frames map to valid, unpadded atlas tiles', () => {
   assert.deepEqual(sheetTile(191),{sheet:15,x:2240,y:1890});
   assert.deepEqual(previewTile(191),{x:2240,y:1260});
   for(let i=0;i<FLIGHT_FRAMES;i++){ const {sheet,x,y}=sheetTile(i); assert.ok(sheet<16&&x<3360&&y<2520); }
+});
+
+// The sticky element must not become a non-scrollable scroll-chain blocker.
+test('hero clips artwork without swallowing wheel or touch gestures', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const sticky = css.match(/\.eagle-sticky\s*\{([^}]*)\}/)?.[1];
+  assert.ok(sticky);
+  assert.match(sticky, /overflow:\s*clip\s*;/);
+  assert.match(sticky, /overscroll-behavior:\s*auto\s*;/);
+  assert.doesNotMatch(sticky, /overscroll-behavior(?:-y)?:\s*(?:none|contain)/);
 });
