@@ -37,7 +37,7 @@ async function fixture(t) {
     return login(username);
   }
   const admin=await login(credentials.username,credentials.password);
-  return {path,client,admin,login,makeAccount};
+  return {path,origin,client,admin,login,makeAccount};
 }
 const eventData=(extra={})=>({title:'رقابت مهارتی',description:'تکنیک صحیح با نظارت مربی',category:'مهارتی',level:'همه سطوح',rules:'کار گروهی',location:'باشگاه',prize:'',startsAt:future(5),endsAt:future(6),registrationUntil:future(4),capacity:1,minAge:18,maxAge:40,minWeight:60,maxWeight:85,roundId:null,...extra});
 
@@ -154,4 +154,54 @@ test('cancelling an unfinalized voting round keeps the recorded tally and closes
   assert.equal(s.challenges[0].status,'cancelled');
   assert.equal(s.challenges[0].votes,1);
   await a('/events/'+id+'/vote','DELETE',{},409);
+});
+
+
+test('staff covers are bounded, public raster images and independent of existing registrations',async t=>{
+  const {path,origin,client,admin,makeAccount}=await fixture(t);
+  const guest=client();
+  const member=await makeAccount(admin,'photo.member');
+  const coach=await makeAccount(admin,'photo.coach',null,null,'coach');
+  // Valid small 40×20 JPEG fixture, not user data.
+  const jpg='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAAUACgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAYH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8Am4CZa6AAAAAAAAAA/9k=';
+  const image='data:image/jpeg;base64,'+jpg;
+  await guest('/events','POST',eventData({coverImage:image}),401);
+  await member('/events','POST',eventData({coverImage:image}),403);
+  await admin('/events','POST',eventData({coverImage:'data:image/svg+xml;base64,PHN2Zz4='}),400);
+  assert.equal((await admin()).challenges.length,0);
+  let s=await coach('/events','POST',eventData({coverImage:image}));
+  const event=s.challenges[0], id=event.id, oldUrl=event.coverUrl;
+  assert.ok(oldUrl.startsWith('/api/challenges/events/'+id+'/cover?v='));
+  assert.equal('coverImage' in event,false);
+  const response=await fetch(origin+oldUrl);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('content-type'),'image/jpeg');
+  assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.equal(Buffer.from(await response.arrayBuffer()).toString('base64'),jpg);
+  await member('/events/'+id+'/register','POST',{});
+  await guest('/events/'+id+'/cover','PATCH',{coverImage:null},401);
+  await member('/events/'+id+'/cover','PATCH',{coverImage:null},403);
+  await admin('/events/'+id+'/cover','PATCH',{coverImage:image},403,'https://evil.example');
+  await admin('/events/'+id+'/cover','PATCH',{coverImage:'https://example.com/image.jpg'},400);
+  await admin('/events/'+id+'/cover','PATCH',{coverImage:'data:image/jpeg;base64,AAAA'},400);
+  const oversizedFrame=Buffer.from(jpg,'base64');
+  const sof=oversizedFrame.indexOf(Buffer.from([0xff,0xc0]));
+  oversizedFrame.writeUInt16BE(6000,sof+7);
+  await admin('/events/'+id+'/cover','PATCH',{coverImage:'data:image/jpeg;base64,'+oversizedFrame.toString('base64')},400);
+  await admin('/events/'+id+'/cover','PATCH',{coverImage:'data:image/jpeg;base64,'+'A'.repeat(420000)},413);
+  await admin('/events/'+id+'/cover','PATCH',{},400);
+  await admin('/events/'+id,'PATCH',eventData({title:'تغییر غیرمجاز'}),409);
+  s=await admin('/events/'+id+'/cover','PATCH',{coverImage:image});
+  assert.notEqual(s.challenges[0].coverUrl,oldUrl);
+  assert.equal(s.challenges[0].registrations,1);
+  assert.equal(s.challenges[0].title,event.title);
+  const db=new DatabaseSync(path);
+  assert.equal(Buffer.from(db.prepare('SELECT jpeg FROM event_covers WHERE event_id=?').get(id).jpeg).toString('base64'),jpg);
+  db.close();
+  const reopened=createChallengeApi({path,secure:false});reopened.close();
+  s=await coach('/events/'+id+'/cover','PATCH',{coverImage:null});
+  assert.equal(s.challenges[0].coverUrl,null);
+  assert.equal(s.challenges[0].registrations,1);
+  assert.equal((await fetch(origin+oldUrl)).status,404);
 });

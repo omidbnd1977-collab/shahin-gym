@@ -6,6 +6,9 @@ import { dirname } from 'node:path';
 const BASE = '/api/challenges';
 const SESSION = 'shahin_challenge_session';
 const DAY = 86_400_000;
+const COVER_MAX_BYTES = 300 * 1024;
+const COVER_REQUEST_MAX = 450 * 1024;
+const JPEG_PREFIX = 'data:image/jpeg;base64,';
 const now = () => new Date().toISOString();
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const isStaff = (user) => user && ['admin', 'coach'].includes(user.role);
@@ -67,14 +70,46 @@ function eligibility(c, u) {
   return null;
 }
 
-function readBody(req) {
+// Accept only a bounded JPEG raster, never SVG, HTML, external URLs or arbitrary file names.
+function coverBytes(value) {
+  if (value === null) return null;
+  const invalid = () => deny(400, 'تصویر معتبر نیست؛ عکس JPG، PNG یا WebP را دوباره از فرم انتخاب کنید.');
+  if (typeof value !== 'string' || !value.startsWith(JPEG_PREFIX)) return invalid();
+  const encoded = value.slice(JPEG_PREFIX.length);
+  if (encoded.length > Math.ceil(COVER_MAX_BYTES / 3) * 4) deny(413, 'حجم تصویر بیش از حد مجاز است.');
+  if (!encoded.length || encoded.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return invalid();
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.length > COVER_MAX_BYTES) deny(413, 'حجم تصویر بیش از حد مجاز است.');
+  if (bytes.toString('base64') !== encoded || bytes.length < 20 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) return invalid();
+  // Locate the JPEG frame and reject unbounded dimensions before the browser decodes it.
+  let frame = false, scan = false, i = 2;
+  while (i + 3 < bytes.length) {
+    if (bytes[i++] !== 0xff) return invalid();
+    while (bytes[i] === 0xff) i++;
+    const marker = bytes[i++];
+    if (marker === 0xd9 || marker === 0x00 || i + 2 > bytes.length) return invalid();
+    const length = bytes.readUInt16BE(i);
+    if (length < 2 || i + length > bytes.length) return invalid();
+    if ([0xc0, 0xc1, 0xc2].includes(marker)) {
+      if (length < 8 || bytes[i+2] !== 8) return invalid();
+      const h = bytes.readUInt16BE(i+3), w = bytes.readUInt16BE(i+5), components = bytes[i+7];
+      if (!w || !h || w > 1280 || h > 1280 || ![1,3].includes(components)) return invalid();
+      frame = true;
+    }
+    if (marker === 0xda) { scan = true; break; }
+    i += length;
+  }
+  if (!frame || !scan) return invalid();
+  return bytes;
+}
+function readBody(req, max = 32768) {
   return new Promise((resolve, reject) => {
     let count = 0;
     const chunks = [];
-    req.on('data', (chunk) => { count += chunk.length; if (count <= 32768) chunks.push(chunk); });
+    req.on('data', (chunk) => { count += chunk.length; if (count <= max) chunks.push(chunk); });
     req.on('end', () => {
       try {
-        if (count > 32768) deny(413, 'درخواست بیش از حد بزرگ است.');
+        if (count > max) deny(413, 'درخواست بیش از حد بزرگ است.');
         if (!count) return resolve({});
         if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) deny(415, 'نوع درخواست معتبر نیست.');
         const parsed = JSON.parse(Buffer.concat(chunks).toString());
@@ -118,6 +153,10 @@ export function createChallengeApi({ path, adminUsername, adminPassword, secure 
       registration_until TEXT NOT NULL, capacity INTEGER, min_age INTEGER, max_age INTEGER, min_weight REAL, max_weight REAL,
       round_id TEXT REFERENCES rounds(id), status TEXT NOT NULL CHECK(status IN ('proposed','registration','active','completed','cancelled','not_selected')),
       result TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS event_covers (
+      event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+      jpeg BLOB NOT NULL, version TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS votes (
       round_id TEXT NOT NULL REFERENCES rounds(id), user_id TEXT NOT NULL REFERENCES users(id), event_id TEXT NOT NULL REFERENCES events(id),
@@ -187,19 +226,25 @@ export function createChallengeApi({ path, adminUsername, adminPassword, secure 
       str(b.rules ?? '', 3000, 'قوانین'), str(b.location ?? '', 150, 'محل'), str(b.prize ?? '', 200, 'جایزه'),
       starts, ends, reg, optionalNumber(b.capacity, 1, 10000, 'ظرفیت', true), minAge, maxAge, minWeight, maxWeight];
   }
+  function setCover(eventId, value) {
+    if (value === undefined) return;
+    const bytes = coverBytes(value);
+    if (bytes === null) run('DELETE FROM event_covers WHERE event_id=?',eventId);
+    else run('INSERT INTO event_covers(event_id,jpeg,version) VALUES (?,?,?) ON CONFLICT(event_id) DO UPDATE SET jpeg=excluded.jpeg,version=excluded.version',eventId,bytes,randomUUID());
+  }
   function view(user) {
     const rounds = all('SELECT id,title,deadline,winner_id AS winnerId,cancelled_at AS cancelledAt FROM rounds ORDER BY created_at DESC').map((r) => ({ ...r, open: openRound({ winner_id: r.winnerId, cancelled_at:r.cancelledAt, deadline: r.deadline }) }));
-    const events = all(`SELECT e.*, u.name AS organizer,
+    const events = all(`SELECT e.*, u.name AS organizer, cover.version AS cover_version,
       (SELECT COUNT(*) FROM votes v WHERE v.event_id=e.id) AS votes,
       (SELECT COUNT(*) FROM registrations r WHERE r.event_id=e.id) AS registrations,
       (SELECT COUNT(*) FROM comments c WHERE c.event_id=e.id) AS commentCount
-      FROM events e JOIN users u ON u.id=e.created_by ORDER BY e.created_at DESC`);
+      FROM events e JOIN users u ON u.id=e.created_by LEFT JOIN event_covers cover ON cover.event_id=e.id ORDER BY e.created_at DESC`);
     const challenges = events.map((c) => {
       const voted = user ? Boolean(get('SELECT 1 FROM votes WHERE event_id=? AND user_id=?', c.id, user.id)) : false;
       const joined = user ? Boolean(get('SELECT 1 FROM registrations WHERE event_id=? AND user_id=?', c.id, user.id)) : false;
       return { id:c.id, title:c.title, description:c.description, category:c.category, level:c.level, rules:c.rules, location:c.location, prize:c.prize,
         startsAt:c.starts_at, endsAt:c.ends_at, registrationUntil:c.registration_until, capacity:c.capacity, minAge:c.min_age, maxAge:c.max_age, minWeight:c.min_weight, maxWeight:c.max_weight,
-        roundId:c.round_id, status:c.status, result:c.result, organizer:c.organizer, votes:c.votes, registrations:c.registrations, commentCount:c.commentCount, voted, joined,
+        roundId:c.round_id, status:c.status, result:c.result, organizer:c.organizer, coverUrl:c.cover_version?BASE+'/events/'+c.id+'/cover?v='+c.cover_version:null, votes:c.votes, registrations:c.registrations, commentCount:c.commentCount, voted, joined,
         eligibility: user?.role==='member' ? eligibility(c, user) : null,
         canEdit: ['proposed','registration'].includes(c.status) && c.votes===0 && c.registrations===0 && c.starts_at>now() && (!c.round_id || (c.status==='proposed' && openRound(getRound(c.round_id))))
       };
@@ -218,8 +263,10 @@ export function createChallengeApi({ path, adminUsername, adminPassword, secure 
         if (req.headers.origin !== expected) deny(403, 'مبدأ درخواست معتبر نیست.');
       }
       const parts = pathname.slice(BASE.length).split('/').filter(Boolean);
-      const b = method === 'GET' ? {} : await readBody(req);
       const {user, token} = session(req);
+      const coverRequest = parts[0]==='events' && ((method==='POST' && parts.length===1) || (method==='PATCH' && (parts.length===2 || (parts.length===3 && parts[2]==='cover'))));
+      if (coverRequest) requireStaff(user);
+      const b = method === 'GET' ? {} : await readBody(req,coverRequest?COVER_REQUEST_MAX:32768);
       const ok = (payload = { ok:true }, headers) => respond(res, 200, payload, headers);
       if (method==='GET' && parts.length===0) return ok(view(user));
       if (method==='POST' && parts.join('/')==='login') {
@@ -313,17 +360,38 @@ export function createChallengeApi({ path, adminUsername, adminPassword, secure 
           requireStaff(user);
           const roundId=b.roundId ? str(b.roundId,100,'دوره رأی‌گیری',true) : null;
           const fields=eventFields(b,roundId);
-          run(`INSERT INTO events (id,title,description,category,level,rules,location,prize,starts_at,ends_at,registration_until,capacity,min_age,max_age,min_weight,max_weight,round_id,status,created_by,created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,randomUUID(),...fields,roundId,roundId?'proposed':'registration',user.id,now());
-          return ok(view(user));
+          return ok(transaction(() => {
+            const id=randomUUID();
+            run(`INSERT INTO events (id,title,description,category,level,rules,location,prize,starts_at,ends_at,registration_until,capacity,min_age,max_age,min_weight,max_weight,round_id,status,created_by,created_at)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,id,...fields,roundId,roundId?'proposed':'registration',user.id,now());
+            setCover(id,b.coverImage);
+            return view(user);
+          }));
         }
         if (parts.length>=2) {
           const c=getEvent(parts[1]);
+          if (parts[2]==='cover' && parts.length===3) {
+            if (method==='GET') {
+              const cover=get('SELECT jpeg FROM event_covers WHERE event_id=?',c.id);
+              if (!cover) deny(404,'تصویر پیدا نشد.');
+              const jpeg=Buffer.from(cover.jpeg);
+              res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':jpeg.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"});
+              res.end(jpeg);
+              return;
+            }
+            if (method==='PATCH') {
+              requireStaff(user);
+              if (!Object.hasOwn(b,'coverImage')) deny(400,'تصویر را انتخاب کنید یا حذف آن را مشخص کنید.');
+              setCover(c.id,b.coverImage);
+              return ok(view(user));
+            }
+          }
           if (method==='PATCH' && parts.length===2) {
             requireStaff(user);
             return ok(transaction(() => {
               if (!['proposed','registration'].includes(c.status) || c.starts_at<=now() || (c.round_id && (c.status!=='proposed' || !openRound(getRound(c.round_id)))) || get('SELECT 1 FROM votes WHERE event_id=?',c.id) || get('SELECT 1 FROM registrations WHERE event_id=?',c.id)) deny(409,'چالش پس از ثبت رأی یا شرکت‌کننده یا پایان رأی‌گیری قابل ویرایش نیست.');
               run(`UPDATE events SET title=?,description=?,category=?,level=?,rules=?,location=?,prize=?,starts_at=?,ends_at=?,registration_until=?,capacity=?,min_age=?,max_age=?,min_weight=?,max_weight=? WHERE id=?`,...eventFields(b,c.round_id),c.id);
+              setCover(c.id,b.coverImage);
               return view(user);
             }));
           }

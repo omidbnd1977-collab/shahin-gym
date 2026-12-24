@@ -53,7 +53,8 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 }
 // The 12 photos are a 3-column × 4-row local image atlas. Each cell has the same 2:1 aspect ratio.
 const DEMO_COVERS: Record<string,number> = {pullup:0,endurance:1,squat:2,rope:3,'team-one':4,'team-two':5,reg:6,plank:7,dumbbell:8,relay:9,active:10,archived:11};
-function coverIndex(c:Challenge) {
+type CoverSubject = Pick<Challenge,'id'|'title'|'category'|'status'|'coverUrl'>;
+function coverIndex(c:CoverSubject) {
   if(Object.prototype.hasOwnProperty.call(DEMO_COVERS,c.id))return DEMO_COVERS[c.id];
   if(c.status==='completed')return 11;
   const title=c.title.replace(/[\s\u200c\u200d-]/g,'');
@@ -66,9 +67,59 @@ function coverIndex(c:Challenge) {
   if(title.includes('تیمی'))return 9;
   return ({'قدرتی':8,'استقامت':1,'مهارتی':5,'گروهی':4,'آمادگی جسمانی':6} as Record<string,number>)[c.category]??10;
 }
-function ChallengeCover({c}:{c:Challenge}) {
+function ChallengeCover({c}:{c:CoverSubject}) {
+  const [failed,setFailed]=useState<string|null>(null);
   const idx=coverIndex(c);
-  return <div className="ch-cover" role="img" aria-label={'تصویر نمایشی چالش: '+c.title} style={{backgroundPosition:`${(idx%3)*50}% ${Math.floor(idx/3)*100/3}%`}}/>;
+  if(c.coverUrl&&failed!==c.coverUrl)return <div className="ch-cover ch-cover-custom"><img src={c.coverUrl} loading="lazy" decoding="async" alt={'عکس چالش: '+(c.title||'چالش جدید')} onError={()=>setFailed(c.coverUrl)}/></div>;
+  return <div className="ch-cover" role="img" aria-label={'تصویر نمایشی چالش: '+(c.title||'چالش جدید')} style={{backgroundPosition:`${(idx%3)*50}% ${Math.floor(idx/3)*100/3}%`}}/>;
+}
+// Decode and re-encode locally to a small JPEG, stripping original metadata.
+async function prepareCover(file:File):Promise<string> {
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('عکس را با فرمت JPG، PNG یا WebP انتخاب کنید.');
+  if(file.size>10*1024*1024)throw new Error('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد.');
+  const url=URL.createObjectURL(file);
+  try {
+    const img=new Image();
+    img.src=url;
+    try{await img.decode();}catch{throw new Error('فایل تصویر خوانده نشد. عکس دیگری انتخاب کنید.');}
+    const w=img.naturalWidth,h=img.naturalHeight;
+    if(!w||!h||w*h>40_000_000)throw new Error('ابعاد عکس بیش از حد بزرگ است.');
+    const cropW=Math.min(w,h*2),cropH=cropW/2;
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(2,Math.floor(Math.min(1280,cropW)/2)*2);
+    canvas.height=canvas.width/2;
+    const ctx=canvas.getContext('2d');
+    if(!ctx)throw new Error('آماده‌سازی تصویر در این مرورگر ممکن نیست.');
+    ctx.fillStyle='#151719';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,(w-cropW)/2,(h-cropH)/2,cropW,cropH,0,0,canvas.width,canvas.height);
+    for(const quality of [.88,.78,.68,.56,.45,.32]){
+      const data=canvas.toDataURL('image/jpeg',quality);
+      if(data.startsWith('data:image/jpeg;base64,')&&data.length<=409623)return data;
+    }
+    throw new Error('حجم تصویر پس از آماده‌سازی زیاد است؛ عکس ساده‌تری انتخاب کنید.');
+  }finally{URL.revokeObjectURL(url);}
+}
+function PhotoPicker({subject,selection,onChange,onProcessing,disabled=false}:{subject:CoverSubject;selection:string|null|undefined;onChange:(v:string|null|undefined)=>void;onProcessing:(v:boolean)=>void;disabled?:boolean}) {
+  const [processing,setProcessing]=useState(false),[error,setError]=useState('');
+  const current=selection===undefined?subject.coverUrl:selection;
+  async function pick(file:File|undefined) {
+    if(!file)return;
+    setError('');setProcessing(true);onProcessing(true);
+    try{onChange(await prepareCover(file));}catch(e){setError(errText(e));}
+    finally{setProcessing(false);onProcessing(false);}
+  }
+  return <section className="ch-photo-picker">
+    <div><h3>عکس چالش</h3><p className="ch-muted">عکس افقی یا مربعی (JPG، PNG، WebP) تا ۱۰ مگابایت. تصویر به‌صورت عمومی نمایش داده می‌شود؛ فقط عکس مجاز انتخاب کنید.</p></div>
+    <ChallengeCover c={{...subject,coverUrl:current}}/>
+    <label className="ch-file-label">انتخاب عکس از دستگاه<input type="file" accept="image/jpeg,image/png,image/webp" disabled={processing||disabled} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void pick(file);}}/></label>
+    {processing&&<p role="status" className="ch-muted">در حال آماده‌سازی تصویر…</p>}
+    {error&&<p role="alert" className="ch-alert">{error}</p>}
+    <div className="ch-button-row">
+      {current&&<button type="button" className="ch-secondary ch-small" disabled={processing||disabled} onClick={()=>{setError('');onChange(null);}}>حذف عکس سفارشی</button>}
+      {selection!==undefined&&<button type="button" className="ch-secondary ch-small" disabled={processing||disabled} onClick={()=>{setError('');onChange(undefined);}}>بازگرداندن تصویر قبلی</button>}
+      <span className="ch-muted">{current?'پیش‌نمایش برش نهایی':'تصویر خودکار متناسب با نوع چالش'}</span>
+    </div>
+  </section>;
 }
 function Bounds({c}:{c:Challenge}) {
   const range=(min:number|null,max:number|null,unit:string)=>min==null&&max==null?'بدون محدودیت':min==null?`تا ${fa(max!)} ${unit}`:max==null?`از ${fa(min)} ${unit}`:`${fa(min)} تا ${fa(max)} ${unit}`;
@@ -85,7 +136,7 @@ export default function Challenges({onExit,onPreview,demo=false}:{onExit:()=>voi
   const [busy,setBusy]=useState(false);
   const [filter,setFilter]=useState<'all'|'proposed'|'registration'|'active'|'archive'|'mine'>('all');
   const [search,setSearch]=useState('');
-  const [dialog,setDialog]=useState<'login'|'round'|'event'|'accounts'|'password'|null>(null);
+  const [dialog,setDialog]=useState<'login'|'round'|'event'|'accounts'|'password'|'cover'|null>(null);
   const [editing,setEditing]=useState<Challenge|null>(null);
   const [detailId,setDetailId]=useState<string|null>(null);
   const staff=data.me?.role==='coach'||data.me?.role==='admin';
@@ -130,6 +181,7 @@ export default function Challenges({onExit,onPreview,demo=false}:{onExit:()=>voi
         {c.status==='proposed'&&round?.open&&!staff&&<button className={c.voted?'ch-secondary ch-selected':'ch-primary'} disabled={busy} onClick={()=>eventAction(c,'vote')}><Symbol name={c.voted?'check':'vote'} size={18}/>{c.voted?'لغو رأی':'رأی می‌دهم'}</button>}
         {regOpen&&!staff&&<button className={c.joined?'ch-secondary ch-selected':'ch-primary'} disabled={busy||(!c.joined&&data.me?.role==='member'&&(Boolean(c.eligibility)||full))} onClick={()=>eventAction(c,'register')}>{c.joined?'انصراف از ثبت‌نام':'ثبت‌نام در چالش'}</button>}
         <button className="ch-secondary" onClick={()=>setDetailId(c.id)}><Symbol name="comment" size={18}/>{fa(c.commentCount)} نظر · جزئیات</button>
+        {staff&&<button className="ch-secondary" onClick={()=>{setDetailId(c.id);setDialog('cover');}}>تغییر عکس</button>}
       </div>
     </article>;
   };
@@ -154,14 +206,15 @@ export default function Challenges({onExit,onPreview,demo=false}:{onExit:()=>voi
         {shown.some(c=>c.status!=='proposed')&&<section className="ch-round"><div className="ch-section-head"><div><h2>چالش‌های باشگاه</h2><p>برنامه‌ها و نتیجه‌های رقابت‌های شاهین</p></div></div><div className="ch-grid">{shown.filter(c=>c.status!=='proposed').map(c=>card(c,c.roundId?roundMap.get(c.roundId):undefined))}</div></section>}
         {!shown.length&&!data.rounds.some(r=>staff&&!r.winnerId&&!r.cancelledAt&&filter==='all'&&!search)&&<div className="ch-empty"><Symbol name="trophy" size={42}/><h2>{!available?'چالش‌های واقعی هنوز فعال نیستند':search||filter!=='all'?'چالشی با این فیلتر نیست':'هنوز چالشی منتشر نشده است'}</h2><p>{!available?'پس از اتصال سرویس ذخیره‌سازی، چالش‌های واقعی در اینجا نمایش داده می‌شوند.':staff?'اولین چالش باشگاه را ایجاد کنید.':'چالش‌های جدید به‌محض انتشار در اینجا نمایش داده می‌شوند.'}</p>{staff&&<button className="ch-primary" onClick={()=>{setEditing(null);setDialog('event');}}>ساخت چالش</button>}</div>}
       </>}
-      <footer className="ch-footer">رده‌های سنی و وزنی صرفاً برای شرایط منصفانه شرکت در رقابت‌اند؛ اطلاعات فردی اعضا عمومی نمی‌شود. تصاویر چالش‌ها نمایشی هستند.</footer>
+      <footer className="ch-footer">رده‌های سنی و وزنی صرفاً برای شرایط منصفانه شرکت در رقابت‌اند؛ اطلاعات فردی اعضا عمومی نمی‌شود. تصویر پیش‌فرض چالش‌ها نمایشی است.</footer>
     </main>
     {dialog==='login'&&!demo&&<LoginDialog onClose={()=>setDialog(null)} onLogin={d=>{setData(d);setDialog(null);setError('');setNotice('خوش آمدید!');}}/>}
     {dialog==='password'&&!demo&&<PasswordDialog onClose={()=>setDialog(null)} onDone={()=>{setDialog(null);setNotice('رمز عبور تغییر کرد.');}}/>}
     {dialog==='round'&&staff&&<RoundDialog onClose={()=>setDialog(null)} onDone={d=>{setData(d);setDialog(null);setNotice('دوره رأی‌گیری ساخته شد.');}}/>}
     {dialog==='event'&&staff&&<EventDialog editing={editing} rounds={data.rounds} onClose={()=>setDialog(null)} onDone={d=>{setData(d);setDialog(null);setNotice('چالش ذخیره شد.');}}/>}
+    {dialog==='cover'&&staff&&detail&&<CoverDialog c={detail} onClose={()=>setDialog(null)} onDone={d=>{setData(d);setDialog(null);setNotice('عکس چالش به‌روز شد.');}}/>}
     {dialog==='accounts'&&data.me&&staff&&<AccountsDialog me={data.me} onClose={()=>setDialog(null)} onChanged={()=>{void refresh();}}/>}
-    {detail&&!dialog&&<DetailDialog c={detail} me={data.me} staff={staff} round={detail.roundId?roundMap.get(detail.roundId):undefined} onClose={()=>setDetailId(null)} onLogin={openLogin} onEdit={()=>{setEditing(detail);setDialog('event');}} onChanged={()=>{void refresh();}} onState={d=>setData(d)}/>}
+    {detail&&!dialog&&<DetailDialog c={detail} me={data.me} staff={staff} round={detail.roundId?roundMap.get(detail.roundId):undefined} onClose={()=>setDetailId(null)} onLogin={openLogin} onEdit={()=>{setEditing(detail);setDialog('event');}} onCover={()=>setDialog('cover')} onChanged={()=>{void refresh();}} onState={d=>setData(d)}/>}
   </div>;
 }
 
@@ -186,6 +239,21 @@ function RoundDialog({onClose,onDone}:{onClose:()=>void;onDone:(d:ChallengeState
   async function submit(e:FormEvent){e.preventDefault();setBusy(true);setError('');try{onDone(await api<ChallengeState>('/rounds','POST',{title,deadline:iso(deadline)}));}catch(e){setError(errText(e));}finally{setBusy(false);}}
   return <Modal title="دوره رأی‌گیری جدید" onClose={onClose}><p className="ch-muted">پس از ساخت دوره، گزینه‌ها را از فرم چالش جدید به همین دوره اضافه کنید. هر عضو در این دوره فقط یک رأی خواهد داشت.</p><form className="ch-form" onSubmit={submit}><label>عنوان دوره<input required maxLength={100} value={title} onChange={e=>setTitle(e.target.value)} placeholder="مثلاً چالش ماه آینده"/></label><label>پایان رأی‌گیری (تاریخ میلادی، ساعت تهران)<input type="datetime-local" dir="ltr" required value={deadline} onChange={e=>setDeadline(e.target.value)}/></label><FormFooter busy={busy} error={error} label="ایجاد دوره" onClose={onClose}/></form></Modal>;
 }
+function CoverDialog({c,onClose,onDone}:{c:Challenge;onClose:()=>void;onDone:(d:ChallengeState)=>void}) {
+  const api=useContext(ChallengeApiContext);
+  const [selection,setSelection]=useState<string|null|undefined>(undefined),[processing,setProcessing]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function submit(e:FormEvent){
+    e.preventDefault();if(selection===undefined||processing||busy)return;
+    setBusy(true);setError('');
+    try{onDone(await api<ChallengeState>('/events/'+c.id+'/cover','PATCH',{coverImage:selection}));}
+    catch(e){setError(errText(e));}finally{setBusy(false);}
+  }
+  return <Modal title={'تغییر عکس: '+c.title} onClose={onClose}><form className="ch-form" onSubmit={submit}>
+    <PhotoPicker subject={c} selection={selection} onChange={setSelection} onProcessing={setProcessing} disabled={busy}/>
+    {error&&<p className="ch-alert" role="alert">{error}</p>}
+    <div className="ch-form-actions"><button type="button" className="ch-secondary" onClick={onClose} disabled={busy}>انصراف</button><button type="submit" className="ch-primary" disabled={busy||processing||selection===undefined}>{busy?'در حال ذخیره…':'ذخیره عکس'}</button></div>
+  </form></Modal>;
+}
 function EventDialog({editing,rounds,onClose,onDone}:{editing:Challenge|null;rounds:Round[];onClose:()=>void;onDone:(d:ChallengeState)=>void}) {
   const api=useContext(ChallengeApiContext);
   const time=(days:number)=>localDate(new Date(Date.now()+days*86400000).toISOString());
@@ -193,12 +261,13 @@ function EventDialog({editing,rounds,onClose,onDone}:{editing:Challenge|null;rou
     rules:editing?.rules??'',location:editing?.location??'',prize:editing?.prize??'',startsAt:editing?localDate(editing.startsAt):time(14),endsAt:editing?localDate(editing.endsAt):time(15),registrationUntil:editing?localDate(editing.registrationUntil):time(13),
     capacity:editing?.capacity?.toString()??'',minAge:editing?.minAge?.toString()??'',maxAge:editing?.maxAge?.toString()??'',minWeight:editing?.minWeight?.toString()??'',maxWeight:editing?.maxWeight?.toString()??'',roundId:editing?.roundId??''});
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [coverSelection,setCoverSelection]=useState<string|null|undefined>(undefined),[photoProcessing,setPhotoProcessing]=useState(false);
   const input=(key:keyof typeof f)=>({value:f[key],onChange:(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>)=>setF(old=>({...old,[key]:e.target.value}))});
   const number=(v:string)=>v.trim()===''?null:Number(v);
   async function submit(e:FormEvent){
-    e.preventDefault();setBusy(true);setError('');
+    e.preventDefault();if(photoProcessing||busy)return;setBusy(true);setError('');
     try{
-      const payload={...f,startsAt:iso(f.startsAt),endsAt:iso(f.endsAt),registrationUntil:iso(f.registrationUntil),capacity:number(f.capacity),minAge:number(f.minAge),maxAge:number(f.maxAge),minWeight:number(f.minWeight),maxWeight:number(f.maxWeight),roundId:f.roundId||null};
+      const payload={...f,startsAt:iso(f.startsAt),endsAt:iso(f.endsAt),registrationUntil:iso(f.registrationUntil),capacity:number(f.capacity),minAge:number(f.minAge),maxAge:number(f.maxAge),minWeight:number(f.minWeight),maxWeight:number(f.maxWeight),roundId:f.roundId||null,...(coverSelection===undefined?{}:{coverImage:coverSelection})};
       onDone(await api<ChallengeState>(editing?'/events/'+editing.id:'/events',editing?'PATCH':'POST',payload));
     }catch(e){setError(errText(e));}finally{setBusy(false);}
   }
@@ -206,13 +275,14 @@ function EventDialog({editing,rounds,onClose,onDone}:{editing:Challenge|null;rou
     <label>عنوان چالش<input maxLength={100} required {...input('title')} placeholder="مثلاً رقابت بارفیکس با تکنیک صحیح"/></label>
     {!editing&&<label>روش انتشار<select {...input('roundId')}><option value="">انتشار مستقیم برای ثبت‌نام</option>{rounds.filter(r=>r.open).map(r=><option key={r.id} value={r.id}>گزینه در رأی‌گیری: {r.title}</option>)}</select></label>}
     <div className="ch-form-grid"><label>دسته‌بندی<select {...input('category')}>{CATEGORIES.map(c=><option key={c}>{c}</option>)}</select></label><label>سطح<select {...input('level')}>{LEVELS.map(c=><option key={c}>{c}</option>)}</select></label></div>
+    <PhotoPicker subject={{id:editing?.id??'',title:f.title,category:f.category,status:editing?.status??(f.roundId?'proposed':'registration'),coverUrl:editing?.coverUrl??null}} selection={coverSelection} onChange={setCoverSelection} onProcessing={setPhotoProcessing} disabled={busy}/>
     <label>توضیحات<textarea required maxLength={2000} rows={3} {...input('description')} placeholder="هدف چالش و شیوه شرکت را توضیح دهید."/></label>
     <div className="ch-form-section"><h3>زمان و مکان</h3><p className="ch-muted">تاریخ ورودی میلادی و ساعت به وقت تهران است؛ نمایش برای اعضا شمسی است.</p></div>
     <div className="ch-form-grid"><label>شروع<input type="datetime-local" dir="ltr" required {...input('startsAt')}/></label><label>پایان<input type="datetime-local" dir="ltr" required {...input('endsAt')}/></label><label>مهلت ثبت‌نام<input type="datetime-local" dir="ltr" required {...input('registrationUntil')}/></label><label>محل برگزاری<input maxLength={150} {...input('location')} placeholder="سالن اصلی باشگاه"/></label></div>
     <div className="ch-form-section"><h3>شرایط و ظرفیت</h3><p className="ch-muted">فیلدهای خالی یعنی بدون محدودیت. وزن برای تعیین رده رقابتی است، نه هدف کاهش یا افزایش وزن.</p></div>
     <div className="ch-form-grid"><label>حداقل سن (سال)<input type="number" min={0} max={120} step={1} {...input('minAge')}/></label><label>حداکثر سن (سال)<input type="number" min={0} max={120} step={1} {...input('maxAge')}/></label><label>حداقل وزن (کیلوگرم)<input type="number" min={1} max={500} step="any" {...input('minWeight')}/></label><label>حداکثر وزن (کیلوگرم)<input type="number" min={1} max={500} step="any" {...input('maxWeight')}/></label><label>حداکثر تعداد شرکت‌کننده<input type="number" min={1} max={10000} step={1} {...input('capacity')}/></label><label>جایزه (اختیاری)<input maxLength={200} {...input('prize')}/></label></div>
     <label>قوانین، داوری و نکات ایمنی<textarea rows={4} maxLength={3000} {...input('rules')} placeholder="معیار امتیاز، شیوه داوری و نکات ایمنی تمرین…"/></label>
-    <FormFooter busy={busy} error={error} onClose={onClose} label={editing?'ذخیره تغییرات':'انتشار چالش'}/>
+    <FormFooter busy={busy||photoProcessing} error={error} onClose={onClose} label={editing?'ذخیره تغییرات':'انتشار چالش'}/>
   </form></Modal>;
 }
 function AccountsDialog({me,onClose,onChanged}:{me:Account;onClose:()=>void;onChanged:()=>void}) {
@@ -241,7 +311,7 @@ function AccountsDialog({me,onClose,onChanged}:{me:Account;onClose:()=>void;onCh
       </form>}
   </Modal>;
 }
-function DetailDialog({c,me,staff,round,onClose,onLogin,onEdit,onChanged,onState}:{c:Challenge;me:Account|null;staff:boolean;round?:Round;onClose:()=>void;onLogin:()=>void;onEdit:()=>void;onChanged:()=>void;onState:(d:ChallengeState)=>void}) {
+function DetailDialog({c,me,staff,round,onClose,onLogin,onEdit,onCover,onChanged,onState}:{c:Challenge;me:Account|null;staff:boolean;round?:Round;onClose:()=>void;onLogin:()=>void;onEdit:()=>void;onCover:()=>void;onChanged:()=>void;onState:(d:ChallengeState)=>void}) {
   const api=useContext(ChallengeApiContext);
   const [comments,setComments]=useState<Comment[]>([]),[participants,setParticipants]=useState<Participant[]|null>(null),[text,setText]=useState(''),[result,setResult]=useState(c.result),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(Boolean(me));
   const readComments=()=>api<{comments:Comment[]}>(`/events/${c.id}/comments`).then(d=>setComments(d.comments));
@@ -257,7 +327,7 @@ function DetailDialog({c,me,staff,round,onClose,onLogin,onEdit,onChanged,onState
     <dl className="ch-detail-facts"><div><dt>شروع</dt><dd>{fmt(c.startsAt)}</dd></div><div><dt>پایان</dt><dd>{fmt(c.endsAt)}</dd></div><div><dt>مهلت ثبت‌نام</dt><dd>{fmt(c.registrationUntil)}</dd></div>{c.location&&<div><dt>محل</dt><dd>{c.location}</dd></div>}{c.prize&&<div><dt>جایزه</dt><dd>{c.prize}</dd></div>}</dl>
     {c.rules&&<section><h3>قوانین و شیوه داوری</h3><p className="ch-preline">{c.rules}</p></section>}
     {c.result&&<section className="ch-result"><h3>{c.status==='cancelled'?'دلیل لغو':'نتیجه چالش'}</h3><p className="ch-preline">{c.result}</p></section>}
-    {staff&&<section className="ch-manage"><h3>مدیریت چالش</h3><div className="ch-button-row">{c.canEdit&&<button className="ch-secondary" onClick={onEdit}>ویرایش مشخصات</button>}<button className="ch-secondary" disabled={busy} onClick={showParticipants}>شرکت‌کنندگان ({fa(c.registrations)})</button>{c.status==='registration'&&new Date(c.startsAt)<=new Date()&&<button className="ch-primary" disabled={busy} onClick={()=>status('active')}>آغاز برگزاری</button>}</div>
+    {staff&&<section className="ch-manage"><h3>مدیریت چالش</h3><div className="ch-button-row">{c.canEdit&&<button className="ch-secondary" onClick={onEdit}>ویرایش مشخصات</button>}<button className="ch-secondary" onClick={onCover}>تغییر عکس چالش</button><button className="ch-secondary" disabled={busy} onClick={showParticipants}>شرکت‌کنندگان ({fa(c.registrations)})</button>{c.status==='registration'&&new Date(c.startsAt)<=new Date()&&<button className="ch-primary" disabled={busy} onClick={()=>status('active')}>آغاز برگزاری</button>}</div>
       {participants&&<div className="ch-participants">{participants.length?participants.map(p=><div key={p.id}><b>{p.name}{p.disabled?' (غیرفعال)':''}</b><small>{fmt(p.joinedAt)}</small></div>):<p>هنوز شرکت‌کننده‌ای ثبت نشده است.</p>}</div>}
       {['active','completed','registration'].includes(c.status)||(c.status==='proposed'&&round?.open)?<div className="ch-form"><label>{c.status==='completed'?'نتیجه و برندگان':c.status==='active'?'نتیجه، برندگان یا دلیل لغو':'دلیل لغو (فقط در صورت لغو)'}<textarea rows={3} maxLength={3000} value={result} onChange={e=>setResult(e.target.value)}/></label><div className="ch-button-row">{['active','completed'].includes(c.status)&&<button className="ch-primary" disabled={busy} onClick={()=>status('completed')}>{c.status==='completed'?'ذخیره نتیجه':'پایان چالش و ثبت نتیجه'}</button>}{c.status!=='completed'&&<button className="ch-danger" disabled={busy||!result.trim()} onClick={()=>status('cancelled')}>لغو چالش</button>}</div></div>:null}
     </section>}

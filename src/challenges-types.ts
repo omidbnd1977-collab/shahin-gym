@@ -5,7 +5,7 @@ export type Status = 'proposed' | 'registration' | 'active' | 'completed' | 'can
 export type Challenge = {
   id: string; title: string; description: string; category: string; level: string; rules: string; location: string; prize: string;
   startsAt: string; endsAt: string; registrationUntil: string; capacity: number | null; minAge: number | null; maxAge: number | null;
-  minWeight: number | null; maxWeight: number | null; roundId: string | null; status: Status; result: string; organizer: string;
+  minWeight: number | null; maxWeight: number | null; roundId: string | null; status: Status; result: string; organizer: string; coverUrl: string | null;
   votes: number; registrations: number; commentCount: number; voted: boolean; joined: boolean; eligibility: string | null; canEdit: boolean;
 };
 export type ChallengeState = { me: Account | null; rounds: Round[]; challenges: Challenge[] };

@@ -6,7 +6,7 @@ const person = (key:string,name:string,role:Role,birthDate:string|null=null, wei
 const seedAccounts = () => [person('manager-demo','مدیر آزمایشی','admin'),person('coach-demo','مربی آزمایشی','coach'),person('member-demo','عضو آزمایشی','member','2000-06-15',72),person('member-example-2','عضو نمونه دوم','member','1999-02-01',81),person('member-example-3','عضو نمونه سوم','member','2002-01-01',69)];
 const seedRounds = ():Round[] => [{id:'next-month',title:'انتخاب چالش هفته آینده',deadline:date(6),winnerId:null,cancelledAt:null,open:true},{id:'closed-round',title:'انتخاب رقابت گروهی',deadline:date(-1),winnerId:null,cancelledAt:null,open:false}];
 const event = (id:string,title:string,description:string,category:string,level:string,more:Partial<Challenge>={}):Challenge => ({
- id,title,description,category,level,location:'سالن اصلی باشگاه',rules:'تمام حرکات با تکنیک صحیح و زیر نظر مربی داوری می‌شوند. گرم‌کردن و توقف در صورت ناراحتی ضروری است.',prize:'مدال یادبود باشگاه',startsAt:date(12),endsAt:date(13),registrationUntil:date(10),capacity:20,minAge:18,maxAge:null,minWeight:null,maxWeight:null,roundId:'next-month',status:'proposed',result:'',organizer:'مربی آزمایشی',votes:0,registrations:0,commentCount:0,voted:false,joined:false,eligibility:null,canEdit:true,...more,
+ id,title,description,category,level,location:'سالن اصلی باشگاه',rules:'تمام حرکات با تکنیک صحیح و زیر نظر مربی داوری می‌شوند. گرم‌کردن و توقف در صورت ناراحتی ضروری است.',prize:'مدال یادبود باشگاه',startsAt:date(12),endsAt:date(13),registrationUntil:date(10),capacity:20,minAge:18,maxAge:null,minWeight:null,maxWeight:null,roundId:'next-month',status:'proposed',result:'',organizer:'مربی آزمایشی',coverUrl:null,votes:0,registrations:0,commentCount:0,voted:false,joined:false,eligibility:null,canEdit:true,...more,
 });
 const seedEvents = () => [
  event('pullup','چالش مهارت بارفیکس','مسابقه دوستانه اجرای بارفیکس با تکنیک صحیح و نظارت مربی.','قدرتی','متوسط',{votes:18,canEdit:false,minAge:18,minWeight:60,maxWeight:85}),
@@ -52,6 +52,14 @@ function state():ChallengeState {
  return structuredClone({me,rounds:rounds.map(r=>({...r,open:!r.cancelledAt&&!r.winnerId&&new Date(r.deadline)>new Date()})),challenges:challenges.map(c=>({...c,votes:voteCount(c),registrations:(joins[c.id]??[]).length,commentCount:(comments[c.id]??[]).length,voted:!!me&&votes[c.roundId??'']?.[me.id]===c.id,joined:!!me&&(joins[c.id]??[]).includes(me.id),eligibility:eligible(c,me),canEdit:(c.status==='proposed'||c.status==='registration')&&voteCount(c)===0&&!(joins[c.id]??[]).length}))});
 }
 function deny(message:string):never {throw new Error(message)}
+function readCover(value:unknown):string|null {
+ if(value===null)return null;
+ if(typeof value!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)||value.length>409623)deny('تصویر معتبر نیست یا حجم آن زیاد است.');
+ let bytes:string;
+ try{bytes=atob(value.slice('data:image/jpeg;base64,'.length));}catch{deny('تصویر معتبر نیست.');}
+ if(bytes.length<20||bytes.length>300*1024||bytes.charCodeAt(0)!==255||bytes.charCodeAt(1)!==216||bytes.charCodeAt(bytes.length-2)!==255||bytes.charCodeAt(bytes.length-1)!==217)deny('تصویر معتبر نیست.');
+ return value;
+}
 function validateEvent(b:any){
  if(!b.title?.trim()||!b.description?.trim())deny('عنوان و توضیحات لازم است.');
  if(!(new Date(b.startsAt)<new Date(b.endsAt)&&new Date(b.registrationUntil)<new Date(b.startsAt)))deny('تاریخ‌ها را بررسی کنید.');
@@ -93,9 +101,10 @@ export async function demoApi<T>(path='',method='GET',body?:unknown):Promise<T>{
   }
  }
  if(group==='events'){
-  if(!item&&method==='POST'){if(!staff)deny('ویژه کارکنان باشگاه');validateEvent(b);challenges.push(event(id(),b.title,b.description,b.category,b.level,{...b,status:b.roundId?'proposed':'registration',organizer:me.name}));return updated()}
+  if(!item&&method==='POST'){if(!staff)deny('ویژه کارکنان باشگاه');validateEvent(b);const {coverImage,...fields}=b;challenges.push(event(id(),b.title,b.description,b.category,b.level,{...fields,coverUrl:coverImage===undefined?null:readCover(coverImage),status:b.roundId?'proposed':'registration',organizer:me.name}));return updated()}
   const c=challenges.find(c=>c.id===item);if(!c)deny('چالش پیدا نشد.');
-  if(!action&&method==='PATCH'){if(!staff)deny('ویژه کارکنان باشگاه');validateEvent(b);if(voteCount(c)>0||(joins[c.id]??[]).length>0)deny('چالش دارای رأی یا ثبت‌نام است.');Object.assign(c,b);return updated()}
+  if(!action&&method==='PATCH'){if(!staff)deny('ویژه کارکنان باشگاه');validateEvent(b);if(voteCount(c)>0||(joins[c.id]??[]).length>0)deny('چالش دارای رأی یا ثبت‌نام است.');const {coverImage,...fields}=b;const coverUrl=coverImage===undefined?c.coverUrl:readCover(coverImage);Object.assign(c,{...fields,coverUrl});return updated()}
+  if(action==='cover'&&method==='PATCH'){if(!staff)deny('ویژه کارکنان باشگاه');c.coverUrl=readCover(b.coverImage);return updated()}
   if(action==='vote'){
     if(me?.role!=='member')deny('با حالت عضو وارد شوید.');
     const r=rounds.find(r=>r.id===c.roundId);
