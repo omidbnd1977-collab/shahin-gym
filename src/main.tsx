@@ -709,7 +709,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
         <div className="section-wrap manifesto-layout">
           <div className="manifesto-copy">
             <p className="eyebrow dark">استاندارد شاهین</p>
-            <h2>برای<br /><em>بی‌رقم‌ها.</em></h2>
+            <h2>برای<br /><em>قوی‌تر شدن.</em></h2>
             <p className="lead">اینجا فقط یک باشگاه نیست؛ میدان اثبات آدم‌هایی است که نمی‌خواهند مثل قبل بمانند.</p>
             <p>باشگاه بدنسازی شاهین، تمرین حرفه‌ای، جامعه‌ای قدرتمند و استانداردی بی‌رقیب را زیر یک سقف جمع کرده است. هر تکرار هدفی دارد و هر جلسه شما را یک قدم جلوتر می‌برد.</p>
             <a className="text-link" href="#programs" onClick={(e) => { e.preventDefault(); scrollTo('programs'); }}>فلسفه ما <Icon name="arrow" size={16} /></a>
@@ -756,7 +756,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
                 );
               })}
             </div>
-            <p className="pose-hint">روی خانه‌ها بروید</p>
+            <p className="pose-hint">برای دیدن حرکت، روی تصویر بروید یا آن را لمس کنید.</p>
           </div>
         </div>
         <div className="stats section-wrap">

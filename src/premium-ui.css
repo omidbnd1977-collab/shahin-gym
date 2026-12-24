@@ -288,3 +288,19 @@ button, input, select, textarea { font-family: var(--font); }
   .nav-challenge-dot::after,.portal-challenge-dot::after,.site-shell .scroll-reveal-item.is-visible { animation:none!important; }
   .site-shell :is(.coach-card,.plan-card,.program-card,.facility-tile):hover { transform:none; }
 }
+/* Exercise gallery remains discoverable before interaction, even on touch screens. */
+.site-shell .pose-stage { --pose-line: #ffffff19; }
+.site-shell .pose-grid { padding: 5px; background: linear-gradient(145deg,#22262c,#121419); border: 1px solid #ffffff20; border-radius: 14px; box-shadow: var(--glass-shadow); }
+.site-shell .pose-cell { cursor: pointer; }
+.site-shell .pose-cell-img { inset: 5%; width: 90%; height: 90%; border-radius: 6px; object-fit: cover; opacity: .7; transform: none; filter: grayscale(.85) brightness(.57) contrast(1.08); box-shadow: none; transition: opacity .25s ease, transform .3s ease, filter .3s ease, box-shadow .3s ease; }
+.site-shell .pose-cell:is(.is-active,:hover,:focus-visible) .pose-cell-img { inset: -10%; width: 120%; height: 120%; opacity: 1; transform: scale(1.04); filter: grayscale(0) brightness(1) contrast(1); box-shadow: 0 12px 35px #0009, 0 0 0 1px #ff9a8d70; }
+.site-shell .pose-hint { color: #b6b9c0; font-size: 13px; }
+.site-shell :is(.round-arrow,.text-link,.nav-cta,.mobile-cta,.footer-cta,.access-choice-options button)>svg:last-child { transform: scaleX(-1); }
+.site-shell .button:not(.quick-challenge-active)>svg:last-child { transform: scaleX(-1); }
+@media (max-width: 760px), (pointer:coarse) {
+  .site-shell .pose-cell:is(.is-active,:hover,:focus-visible) .pose-cell-img { inset: 2%; width: 96%; height: 96%; transform:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .site-shell .pose-cell-img { transition:none; }
+  .site-shell .pose-cell:is(.is-active,:hover,:focus-visible) .pose-cell-img { transform:none; }
+}
