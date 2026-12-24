@@ -4,6 +4,7 @@ import { bodyContours } from './bodyContours';
 import './styles.css';
 import './premium-ui.css';
 import { useChallengeActivity } from './challenge-activity';
+import { FLIGHT_WIDTH, FLIGHT_HEIGHT, SHEET_COUNT, scrollProgress, frameAt, sheetTile, previewTile } from './hero-scroll';
 
 const TrainerDashboard = lazy(() => import('./TrainerDashboard'));
 const MemberPortal = lazy(() => import('./MemberPortal'));
@@ -53,8 +54,7 @@ const plans = [
   { name: 'نامحدود', price: '۱۲۹', note: 'برای تحول کامل', features: ['همه امکانات پلن حرفه‌ای', '۴ جلسه مربی خصوصی', 'استراتژی تغذیه', 'رزرو اولویت‌دار کلاس‌ها'], featured: false },
 ];
 
-const HERO_VIDEO_SRC = `${import.meta.env.BASE_URL}assets/shaheen-flight-lite.mp4?v=scrub2`;
-const HERO_POSTER_SRC = `${import.meta.env.BASE_URL}assets/shaheen-poster.jpg`;
+const HERO_SHEET_BASE = `${import.meta.env.BASE_URL}assets/flight-scroll/`;
 const HEADER_IMAGE_SRC = `${import.meta.env.BASE_URL}assets/gymx-header-final.webp`;
 const ASSET = import.meta.env.BASE_URL;
 
@@ -79,7 +79,7 @@ const poseFigures = [
 ] as const;
 
 function App({ onChallenges }: { onChallenges: () => void }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const flightCanvasRef = useRef<HTMLCanvasElement>(null);
   const heroRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const flightHintRef = useRef<HTMLDivElement>(null);
@@ -130,287 +130,133 @@ function App({ onChallenges }: { onChallenges: () => void }) {
   }, [portalOpen]);
 
   useEffect(() => {
-    const video = videoRef.current;
-    const frame = video?.closest('.flight-frame');
-    if (!video) return;
-
-    const markReady = () => {
-      video.classList.add('is-ready');
-      frame?.classList.add('is-ready');
-    };
-    const markFailed = () => {
-      video.classList.add('is-failed');
-      frame?.classList.add('is-failed');
-    };
-
-    video.addEventListener('loadeddata', markReady);
-    video.addEventListener('canplay', markReady);
-    video.addEventListener('error', markFailed);
-
-    // First paint stays light: only start the full video fetch after the page is interactive.
-    let idleId: number | undefined;
-    let timeoutId: ReturnType<typeof window.setTimeout> | undefined;
-    const warmVideo = () => {
-      if (video.preload === 'auto') return;
-      // Flip preload only — avoid video.load() which resets and drops early seeks.
-      video.preload = 'auto';
-    };
-    // Start warming soon so the first scroll already has buffered frames.
-    if (typeof window.requestIdleCallback === 'function') {
-      idleId = window.requestIdleCallback(warmVideo, { timeout: 500 });
-    } else {
-      timeoutId = window.setTimeout(warmVideo, 120);
-    }
-
-    return () => {
-      video.removeEventListener('loadeddata', markReady);
-      video.removeEventListener('canplay', markReady);
-      video.removeEventListener('error', markFailed);
-      if (idleId != null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
-      if (timeoutId != null) window.clearTimeout(timeoutId);
-    };
-  }, [portalOpen]);
-
-  useEffect(() => {
     const hero = heroRef.current;
-    const video = videoRef.current;
+    const canvas = flightCanvasRef.current;
     const sticky = hero?.querySelector<HTMLElement>('.eagle-sticky');
     const copy = hero?.querySelector<HTMLElement>('.eagle-copy');
-    if (!hero || !video) return;
+    const layer = canvas?.closest('.flight-frame');
+    if (!hero || !canvas || !sticky || !layer) return;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (reduced.matches) {
-      video.pause();
-      hero.classList.add('is-flight-done');
-      return;
-    }
-
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx || reduced.matches) { hero.classList.add('is-flight-done'); return; }
     let raf = 0;
-    let hintVisible = true;
-    let lastPaint = -1;
-    let travel = 1;
-    let heroTop = 0;
-    let touchStartY = 0;
-    let flightDone = false;
-    let mediaUnlocked = false;
-    let pendingProgress = 0;
-    let seekInFlight = false;
-    let seekWatchdog = 0;
-    let activeUntil = 0;
+    let disposed = false;
+    let lastProgress = 0;
+    let direction = 1;
+    let paintedFrame = -1;
+    let paintedQuality = '';
+    const sheets = new Map<number, { image: HTMLImageElement; ready: boolean }>();
+    const failed = new Set<number>();
+    const preview = new Image();
+    let previewReady = false;
 
-    const readingScrollY = () =>
-      window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
-
-    const measure = () => {
-      // Sticky height is the true viewport slice — more reliable than vv/innerHeight on phones.
-      const stickyH = Math.max(1, sticky?.offsetHeight || window.innerHeight);
-      travel = Math.max(1, hero.offsetHeight - stickyH);
-      heroTop = hero.getBoundingClientRect().top + readingScrollY();
-    };
-
-    const heroEnd = () => heroTop + travel;
-    const scrollProgress = () => Math.min(1, Math.max(0, (readingScrollY() - heroTop) / travel));
-    const isFlightDone = () => flightDone || lastPaint >= 0.995;
-
-    const markDone = () => {
-      if (flightDone) return;
-      flightDone = true;
-      hero.classList.add('is-flight-done');
-    };
-
-    const holdInsideHero = () => {
-      if (isFlightDone()) return;
-      const end = heroEnd();
-      if (readingScrollY() > end) {
-        window.scrollTo({ top: end, left: 0, behavior: 'auto' });
+    function schedule() {
+      if (!disposed && !raf) raf = requestAnimationFrame(paint);
+    }
+    function loadSheet(index: number, priority: 'high' | 'low' = 'low') {
+      if (index < 0 || index >= SHEET_COUNT || sheets.has(index) || failed.has(index)) return;
+      const image = new Image();
+      const entry = { image, ready: false };
+      sheets.set(index, entry);
+      image.decoding = 'async';
+      image.fetchPriority = priority;
+      image.onload = () => {
+        if (disposed || sheets.get(index) !== entry) return;
+        entry.ready = true;
+        schedule();
+      };
+      image.onerror = () => {
+        if (disposed || sheets.get(index) !== entry) return;
+        sheets.delete(index);
+        failed.add(index);
+        schedule();
+      };
+      image.src = `${HERO_SHEET_BASE}sheet-${String(index + 1).padStart(2, '0')}.webp`;
+    }
+    function keepNearby(index: number, direction: number) {
+      // Hold no more than four full-size decoded sheets in memory. Load the
+      // current sheet first and the next two in the direction of scrolling.
+      const wanted = new Set([index, index + direction, index + direction * 2, index - direction].filter(i => i >= 0 && i < SHEET_COUNT));
+      for (const [i, entry] of sheets) {
+        if (wanted.has(i)) continue;
+        entry.image.onload = null;
+        entry.image.onerror = null;
+        sheets.delete(i);
       }
-    };
-
-    const paint = (progress: number) => {
-      lastPaint = progress;
-      hero.style.setProperty('--hero-progress', progress.toFixed(4));
+      loadSheet(index, 'high');
+      wanted.forEach(i => loadSheet(i));
+    }
+    function draw(frame: number, image: HTMLImageElement, x: number, y: number, w: number, h: number, quality: string) {
+      if (!ctx || !hero || !canvas || !layer || (paintedFrame === frame && paintedQuality === quality)) return;
+      ctx.drawImage(image, x, y, w, h, 0, 0, FLIGHT_WIDTH, FLIGHT_HEIGHT);
+      paintedFrame = frame;
+      paintedQuality = quality;
+      canvas.classList.add('is-ready');
+      layer.classList.add('is-ready');
+      hero.dataset.flightFrame = String(frame);
+      hero.dataset.flightQuality = quality;
+    }
+    function paint() {
+      raf = 0;
+      if (!hero || !sticky) return;
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      const stageTop = hero.getBoundingClientRect().top + y;
+      const progress = scrollProgress(y, stageTop, hero.offsetHeight, sticky.offsetHeight);
+      if (Math.abs(progress - lastProgress) > .00001) direction = progress < lastProgress ? -1 : 1;
+      lastProgress = progress;
+      // Update the original zoom, title and flight hint from the same progress.
+      hero.style.setProperty('--hero-progress', progress.toFixed(5));
+      hero.classList.toggle('is-flight-done', progress >= .999);
       if (copy) {
-        copy.style.opacity = String(Math.max(0.22, 1 - progress * 0.55));
+        copy.style.opacity = String(Math.max(.22, 1 - progress * .55));
         copy.style.transform = `translate3d(-50%, ${progress * 28}px, 0)`;
       }
-      const nextHint = progress < 0.04;
-      if (nextHint !== hintVisible) {
-        hintVisible = nextHint;
-        flightHintRef.current?.classList.toggle('is-hidden', !nextHint);
+      flightHintRef.current?.classList.toggle('is-hidden', progress >= .04);
+      const frame = frameAt(progress);
+      hero.dataset.flightTarget = String(frame);
+      const { sheet, x, y: tileY } = sheetTile(frame);
+      keepNearby(sheet, direction);
+      const entry = sheets.get(sheet);
+      if (entry?.ready) {
+        draw(frame, entry.image, x, tileY, FLIGHT_WIDTH, FLIGHT_HEIGHT, 'full');
+      } else if (frame === 0) {
+        // Keep the original first-frame poster sharp during initial loading.
+        canvas?.classList.remove('is-ready');
+        layer?.classList.remove('is-ready');
+        paintedFrame = -1;
+        paintedQuality = '';
+        hero.dataset.flightFrame = '0';
+        hero.dataset.flightQuality = 'poster';
+      } else if (previewReady) {
+        // On a very quick scroll or slow network, don't freeze on a stale
+        // image: use a small complete preview and replace it with HD promptly.
+        const tile = previewTile(frame);
+        draw(frame, preview, tile.x, tile.y, 320, 180, 'preview');
       }
-      if (progress >= 0.995 || readingScrollY() >= heroEnd() - 1) markDone();
-    };
-
-    // Coalesce seeks: paint every frame, seek only one at a time to the latest target.
-    const applySeek = (progress = pendingProgress) => {
-      pendingProgress = progress;
-      if (!Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 1) return;
-      const target = progress * Math.max(0, video.duration - 0.001);
-      if (Math.abs(video.currentTime - target) < 1 / 36) {
-        seekInFlight = false;
-        return;
-      }
-      if (seekInFlight) return;
-      seekInFlight = true;
-      if (!video.paused) video.pause();
-      video.playbackRate = 1;
-      try {
-        video.currentTime = target;
-      } catch {
-        seekInFlight = false;
-        window.clearTimeout(seekWatchdog);
-        seekWatchdog = window.setTimeout(() => applySeek(pendingProgress), 32);
-        return;
-      }
-      window.clearTimeout(seekWatchdog);
-      // If seeked never fires (common on some mobile WebViews), unblock and retry.
-      seekWatchdog = window.setTimeout(() => {
-        seekInFlight = false;
-        applySeek(pendingProgress);
-        schedule(120);
-      }, 140);
-    };
-
-    const unlockMedia = () => {
-      if (mediaUnlocked) return;
-      mediaUnlocked = true;
-      // iOS often refuses seeks until a user-gesture play() has happened once.
-      const p = video.play();
-      if (p && typeof p.then === 'function') {
-        void p.then(() => {
-          video.pause();
-        }).catch(() => undefined);
-      } else {
-        video.pause();
-      }
-    };
-
-    const tick = () => {
-      raf = 0;
-      try {
-        measure();
-        holdInsideHero();
-        const progress = scrollProgress();
-        paint(progress);
-        applySeek(progress);
-      } catch {
-        /* keep the loop alive even if a seek throws */
-      }
-
-      // Keep a short momentum window after scroll/touch so mobile flings stay synced,
-      // without burning RAF forever while the page sits idle on the hero.
-      if (!isFlightDone() && (seekInFlight || performance.now() < activeUntil)) {
-        raf = requestAnimationFrame(tick);
-      }
-    };
-
-    const schedule = (holdMs = 220) => {
-      activeUntil = Math.max(activeUntil, performance.now() + holdMs);
-      if (!raf) raf = requestAnimationFrame(tick);
-    };
-
-    const onWheel = (event: WheelEvent) => {
-      if (event.deltaY <= 0 || isFlightDone()) return;
-      measure();
-      schedule();
-      if (readingScrollY() >= heroEnd() - 2) {
-        event.preventDefault();
-        window.scrollTo({ top: heroEnd(), left: 0, behavior: 'auto' });
-      }
-    };
-
-    const onTouchStart = (event: TouchEvent) => {
-      touchStartY = event.touches[0]?.clientY ?? 0;
-      unlockMedia();
-      schedule(400);
-    };
-
-    const onTouchMove = (event: TouchEvent) => {
-      if (isFlightDone()) return;
-      const y = event.touches[0]?.clientY ?? touchStartY;
-      const draggingUp = y < touchStartY - 3;
-      measure();
-      schedule(400);
-      if (!draggingUp) return;
-      if (readingScrollY() >= heroEnd() - 2) {
-        event.preventDefault();
-        window.scrollTo({ top: heroEnd(), left: 0, behavior: 'auto' });
-      }
-    };
-
-    const onPointerDown = () => {
-      unlockMedia();
-      schedule(400);
-    };
-
-    const onScroll = () => {
-      holdInsideHero();
-      schedule();
-    };
-
-    const onResize = () => {
-      measure();
-      schedule();
-    };
-
-    const onReady = () => {
-      measure();
-      schedule();
-    };
-
-    const onSeeked = () => {
-      seekInFlight = false;
-      window.clearTimeout(seekWatchdog);
-      applySeek(pendingProgress);
-      schedule(80);
-    };
-
-    const onVideoError = () => {
-      // Never trap the page if media fails on mobile networks.
-      markDone();
-    };
-
-    video.pause();
-    video.playbackRate = 1;
-    measure();
-    paint(scrollProgress());
-    applySeek(scrollProgress());
-
-    video.addEventListener('loadedmetadata', onReady);
-    video.addEventListener('loadeddata', onReady);
-    video.addEventListener('canplay', onReady);
-    video.addEventListener('seeked', onSeeked);
-    video.addEventListener('error', onVideoError);
-    const onDirectNavigation = () => { markDone(); paint(1); applySeek(1); };
-    window.addEventListener('shahin:direct-navigation', onDirectNavigation);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    window.addEventListener('resize', onResize, { passive: true });
-    window.visualViewport?.addEventListener('resize', onResize);
-    schedule(80);
-
+    }
+    preview.decoding = 'async';
+    preview.fetchPriority = 'high';
+    preview.onload = () => { if (!disposed) { previewReady = true; schedule(); } };
+    preview.src = `${HERO_SHEET_BASE}preview.webp`;
+    schedule();
+    // Native wheel/touch/keyboard scrolling is never intercepted or locked.
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    window.visualViewport?.addEventListener('resize', schedule);
+    const observer = new ResizeObserver(schedule);
+    observer.observe(hero);
+    observer.observe(sticky);
     return () => {
-      video.removeEventListener('loadedmetadata', onReady);
-      video.removeEventListener('loadeddata', onReady);
-      video.removeEventListener('canplay', onReady);
-      video.removeEventListener('seeked', onSeeked);
-      video.removeEventListener('error', onVideoError);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('shahin:direct-navigation', onDirectNavigation);
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('resize', onResize);
-      window.visualViewport?.removeEventListener('resize', onResize);
-      window.clearTimeout(seekWatchdog);
+      disposed = true;
+      observer.disconnect();
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
       if (raf) cancelAnimationFrame(raf);
-      video.pause();
-      video.playbackRate = 1;
-      hero.classList.remove('is-flight-done');
+      preview.onload = null;
+      sheets.forEach(({ image }) => { image.onload = null; image.onerror = null; });
+      sheets.clear();
     };
   }, [portalOpen]);
 
@@ -548,9 +394,9 @@ function App({ onChallenges }: { onChallenges: () => void }) {
     if(!target)return;
     setActiveSection(id);
     const bypassFlight=id!=='top'&&!heroRef.current?.classList.contains('is-flight-done');
-    if(bypassFlight)window.dispatchEvent(new Event('shahin:direct-navigation'));
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ behavior: bypassFlight||reduced?'auto':'smooth' });
+    if(id==='top')window.scrollTo({top:0,behavior:reduced?'auto':'smooth'});
+    else target.scrollIntoView({ behavior: bypassFlight||reduced?'auto':'smooth' });
   };
 
   const navLink = (label:string,id:string, mobileShortcut=false) => {
@@ -631,16 +477,11 @@ function App({ onChallenges }: { onChallenges: () => void }) {
             <div className="flight-frame">
               <div className="flight-fallback" />
               <div className="flight-layer">
-                <video
-                  ref={videoRef}
+                <canvas
+                  ref={flightCanvasRef}
                   className="flight-video"
-                  src={HERO_VIDEO_SRC}
-                  poster={HERO_POSTER_SRC}
-                  muted
-                  playsInline
-                  preload="auto"
-                  disableRemotePlayback
-                  {...{ 'webkit-playsinline': 'true' }}
+                  width={FLIGHT_WIDTH}
+                  height={FLIGHT_HEIGHT}
                 />
               </div>
               <div ref={perchedRef} className="perched-eagle" />
