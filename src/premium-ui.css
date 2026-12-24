@@ -74,7 +74,7 @@ button, input, select, textarea { font-family: var(--font); }
 .site-shell .mobile-links { top: calc(100% + 8px); inset-inline: 0; max-height: calc(100dvh - 95px); overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-radius: 16px; border-color: #ffffff27; background: #17191ef7; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .site-shell .mobile-links a, .site-shell .mobile-links button { gap: 10px; min-height: 46px; font-weight: 650; color: #f0f1f3; font-size: 14px; border: 1px solid transparent; border-radius: 8px; }
 .site-shell .mobile-links a:hover, .site-shell .mobile-links button:hover, .site-shell .mobile-links a[aria-current=location] { background: #ffffff0a; border-color: #ffffff18; }
-/* Keep the original video, progress runway and photo proportions untouched. */
+/* Hero typography follows the dedicated scroll-flight layout. */
 .site-shell .hero-meta, .site-shell .flight-note { font-size: 12px; color: #d8d1c9; }
 .site-shell .hero-brand { letter-spacing: 0; }
 .site-shell .hero-title-line { line-height: 1.5; }
