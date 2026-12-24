@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { Account, Challenge, ChallengeState, Comment, Participant, Role, Round, Status } from './challenges-types';
 import './challenges.css';
@@ -17,12 +17,13 @@ const localDate = (date: string) => {
 // Tehran currently observes UTC+03:30 year-round. Form dates represent club time.
 const iso = (value:string) => new Date(value+':00+03:30').toISOString();
 const emptyState: ChallengeState = { me:null,rounds:[],challenges:[] };
-async function api<T>(path='', method='GET', body?:unknown):Promise<T> {
+async function liveApi<T>(path='', method='GET', body?:unknown):Promise<T> {
   const response = await fetch('/api/challenges'+path, {method, credentials:'same-origin', headers: body === undefined ? undefined : {'Content-Type':'application/json'}, body:body===undefined?undefined:JSON.stringify(body)});
   const data = await response.json().catch(()=>{throw new Error('ارتباط با سرویس چالش‌ها برقرار نشد.');});
   if (!response.ok) throw new Error(data.error ?? 'عملیات انجام نشد.');
   return data as T;
 }
+export const ChallengeApiContext = createContext<typeof liveApi>(liveApi);
 const errText = (e:unknown) => e instanceof Error ? e.message : 'عملیات انجام نشد.';
 function Symbol({name,size=22}:{name:string;size?:number}) {
   const paths:Record<string,ReactNode> = {
@@ -53,7 +54,9 @@ function Bounds({c}:{c:Challenge}) {
   return <dl className="ch-facts"><div><dt>رده سنی</dt><dd>{range(c.minAge,c.maxAge,'سال')}</dd></div><div><dt>رده وزنی</dt><dd>{range(c.minWeight,c.maxWeight,'کیلوگرم')}</dd></div><div><dt>سطح</dt><dd>{c.level}</dd></div><div><dt>ظرفیت</dt><dd>{c.capacity==null?'نامحدود':`${fa(Math.max(0,c.capacity-c.registrations))} جای خالی`}</dd></div></dl>;
 }
 
-export default function Challenges({onExit}:{onExit:()=>void}) {
+export default function Challenges({onExit,onPreview,demo=false}:{onExit:()=>void;onPreview?:()=>void;demo?:boolean}) {
+  const api=useContext(ChallengeApiContext);
+  const [available,setAvailable]=useState(false);
   const [data,setData]=useState<ChallengeState>(emptyState);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -65,8 +68,8 @@ export default function Challenges({onExit}:{onExit:()=>void}) {
   const [editing,setEditing]=useState<Challenge|null>(null);
   const [detailId,setDetailId]=useState<string|null>(null);
   const staff=data.me?.role==='coach'||data.me?.role==='admin';
-  const refresh=async()=>{setLoading(true);setError('');try{setData(await api<ChallengeState>());}catch(e){setError(errText(e));}finally{setLoading(false);}};
-  useEffect(()=>{let mounted=true;api<ChallengeState>().then(d=>{if(mounted)setData(d);}).catch(e=>{if(mounted)setError(errText(e));}).finally(()=>{if(mounted)setLoading(false);});return()=>{mounted=false;};},[]);
+  const refresh=async()=>{setLoading(true);setError('');try{setData(await api<ChallengeState>());setAvailable(true);}catch(e){setError(errText(e));setAvailable(false);}finally{setLoading(false);}};
+  useEffect(()=>{let mounted=true;api<ChallengeState>().then(d=>{if(mounted){setData(d);setAvailable(true);}}).catch(e=>{if(mounted)setError(errText(e));}).finally(()=>{if(mounted)setLoading(false);});return()=>{mounted=false;};},[]);
   const mutate=async(path:string,method:string,body?:unknown,message='تغییرات ثبت شد.')=>{
     setBusy(true);setError('');setNotice('');
     try{setData(await api<ChallengeState>(path,method,body));setNotice(message);return true;}
@@ -74,7 +77,7 @@ export default function Challenges({onExit}:{onExit:()=>void}) {
     finally{setBusy(false);}
   };
   const logout=async()=>{setBusy(true);try{await api('/logout','POST',{});setData(await api<ChallengeState>());setDetailId(null);setDialog(null);setFilter('all');setNotice('از حساب خارج شدید.');}catch(e){setError(errText(e));}finally{setBusy(false);}};
-  const openLogin=()=>setDialog('login');
+  const openLogin=()=>{if(demo){setNotice('برای ورود، از انتخاب نقش آزمایشی بالای صفحه استفاده کنید.');return;}if(available)setDialog('login');};
   const eventAction=async(c:Challenge,action:'vote'|'register')=>{
     if(!data.me){openLogin();return;}
     const selected=action==='vote'?c.voted:c.joined;
@@ -109,14 +112,15 @@ export default function Challenges({onExit}:{onExit:()=>void}) {
     </article>;
   };
   return <div className="challenge-app" dir="rtl">
-    <header className="ch-header"><button className="ch-brand" onClick={onExit}><span>ش</span><b>باشگاه شاهین<small>چالش‌های ورزشی</small></b></button><div className="ch-header-actions">{data.me?<><span className="ch-user"><b>{data.me.name}</b><small>{ROLES[data.me.role]}</small></span><button className="ch-secondary" onClick={()=>setDialog('password')} aria-label="تغییر رمز"><Symbol name="lock" size={18}/></button><button className="ch-secondary" onClick={logout} disabled={busy}>خروج</button></>:<button className="ch-primary" onClick={openLogin}><Symbol name="lock" size={17}/> ورود به حساب</button>}<button className="ch-back" onClick={onExit}>بازگشت <Symbol name="arrow" size={18}/></button></div></header>
+    <header className="ch-header"><button className="ch-brand" onClick={onExit}><span>ش</span><b>باشگاه شاهین<small>چالش‌های ورزشی</small></b></button><div className="ch-header-actions">{data.me?<><span className="ch-user"><b>{data.me.name}</b><small>{ROLES[data.me.role]}</small></span>{!demo&&<><button className="ch-secondary" onClick={()=>setDialog('password')} aria-label="تغییر رمز"><Symbol name="lock" size={18}/></button><button className="ch-secondary" onClick={logout} disabled={busy}>خروج</button></>}</>:<button className="ch-primary" onClick={openLogin} disabled={!available}><Symbol name="lock" size={17}/> {demo?'انتخاب نقش از بالای صفحه':'ورود به حساب'}</button>}<button className="ch-back" onClick={onExit}>بازگشت <Symbol name="arrow" size={18}/></button></div></header>
     <main className="ch-main">
       <section className="ch-hero"><div><p className="ch-kicker"><Symbol name="trophy" size={18}/> باشگاه شاهین</p><h1>میدان چالش‌های شاهین</h1><p>با هم انتخاب کنیم، تمرین کنیم و برای پیشرفت رقابت کنیم.</p></div><div className="ch-hero-side"><div><strong>{fa(data.challenges.filter(c=>c.status==='registration'&&new Date(c.registrationUntil)>new Date()).length)}</strong><span>آماده ثبت‌نام</span></div><div><strong>{fa(data.rounds.filter(r=>r.open).length)}</strong><span>رأی‌گیری باز</span></div></div></section>
+      {!loading&&!available&&onPreview&&<div className="ch-admin"><div><h2>پیش‌نمایش بخش چالش‌ها</h2><p>ذخیره‌سازی دائمی هنوز فعال نشده است. امکانات را با داده‌های نمونه امتحان کنید.</p></div><div><button className="ch-primary" onClick={onPreview}>مشاهده نسخه آزمایشی</button></div></div>}
       {staff&&<div className="ch-admin"><div><h2>مدیریت چالش‌ها</h2><p>دوره رأی‌گیری ایجاد کنید یا چالشی را مستقیماً برای ثبت‌نام منتشر کنید.</p></div><div><button className="ch-secondary" onClick={()=>setDialog('accounts')}><Symbol name="people" size={18}/> حساب‌ها</button><button className="ch-secondary" onClick={()=>setDialog('round')}><Symbol name="vote" size={18}/> دوره رأی‌گیری جدید</button><button className="ch-primary" onClick={()=>{setEditing(null);setDialog('event');}}><Symbol name="plus" size={18}/> چالش جدید</button></div></div>}
       {error&&<div className="ch-alert" role="alert">{error}<button onClick={()=>setError('')} aria-label="بستن پیام"><Symbol name="close" size={16}/></button></div>}
       {notice&&<div className="ch-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="بستن پیام"><Symbol name="close" size={16}/></button></div>}
       <div className="ch-toolbar"><div className="ch-tabs" aria-label="فیلتر چالش‌ها">{([['all','همه چالش‌ها'],['proposed','رأی‌گیری'],['registration','ثبت‌نام'],['active','در حال برگزاری'],['archive','آرشیو'],...(data.me?.role==='member'?[['mine','چالش‌های من']]:[])] as [typeof filter,string][]).map(([v,label])=><button key={v} aria-pressed={filter===v} onClick={()=>setFilter(v)}>{label}</button>)}</div><div className="ch-search"><input type="search" aria-label="جستجوی چالش‌ها" placeholder="جستجوی چالش…" value={search} onChange={e=>setSearch(e.target.value)}/><button className="ch-icon" title="به‌روزرسانی" aria-label="به‌روزرسانی چالش‌ها" disabled={loading||busy} onClick={refresh}><Symbol name="refresh" size={18}/></button></div></div>
-      {!data.me&&!loading&&!error&&<p className="ch-login-hint"><Symbol name="lock" size={16}/> برای رأی دادن، ثبت‌نام یا گفتگو، به حساب اختصاصی چالش‌ها وارد شوید. دریافت حساب از مربی باشگاه.</p>}
+      {!data.me&&!loading&&available&&!error&&<p className="ch-login-hint"><Symbol name="lock" size={16}/> برای رأی دادن، ثبت‌نام یا گفتگو، به حساب اختصاصی چالش‌ها وارد شوید. دریافت حساب از مربی باشگاه.</p>}
       {loading?<div className="ch-empty" role="status">در حال بارگذاری چالش‌ها…</div>:<>
         {data.rounds.map(round=>{
           const candidates=shown.filter(c=>c.roundId===round.id&&c.status==='proposed');
@@ -126,12 +130,12 @@ export default function Challenges({onExit}:{onExit:()=>void}) {
           return <section className="ch-round" key={round.id}><div className="ch-section-head"><div><h2>{round.title}</h2><p>{round.open?'هر عضو یک رأی دارد؛ تا مهلت مقرر می‌توانید آن را تغییر دهید.':'رأی‌گیری پایان یافته است.'}</p></div><div className="ch-button-row"><span className="ch-date"><Symbol name="clock" size={18}/> مهلت: {fmt(round.deadline)}</span>{staff&&!round.winnerId&&!round.cancelledAt&&<button className="ch-danger ch-small" disabled={busy} onClick={()=>{const reason=window.prompt('دلیل لغو کل دوره رأی‌گیری را بنویسید:');if(reason?.trim())void mutate('/rounds/'+round.id+'/cancel','POST',{reason},'دوره رأی‌گیری لغو شد.');}}>لغو دوره</button>}</div></div>{candidates.length?<div className="ch-grid">{candidates.map(c=><div key={c.id} className="ch-candidate">{card(c,round)}{staff&&!round.open&&!round.winnerId&&c.votes===max&&new Date(c.registrationUntil)>new Date()&&<button className="ch-primary ch-winner" disabled={busy} onClick={()=>{if(window.confirm('این چالش به عنوان گزینه منتخب منتشر شود؟'))void mutate(`/rounds/${round.id}/select`,'POST',{eventId:c.id},'چالش منتخب منتشر شد.');}}>تأیید گزینه منتخب</button>}</div>)}</div>:<p className="ch-empty">هنوز گزینه‌ای اضافه نشده است. هنگام ساخت چالش، این دوره را انتخاب کنید.</p>}</section>;
         })}
         {shown.some(c=>c.status!=='proposed')&&<section className="ch-round"><div className="ch-section-head"><div><h2>چالش‌های باشگاه</h2><p>برنامه‌ها و نتیجه‌های رقابت‌های شاهین</p></div></div><div className="ch-grid">{shown.filter(c=>c.status!=='proposed').map(c=>card(c,c.roundId?roundMap.get(c.roundId):undefined))}</div></section>}
-        {!shown.length&&!data.rounds.some(r=>staff&&!r.winnerId&&!r.cancelledAt&&filter==='all'&&!search)&&<div className="ch-empty"><Symbol name="trophy" size={42}/><h2>{error?'چالش‌ها در دسترس نیستند':search||filter!=='all'?'چالشی با این فیلتر نیست':'هنوز چالشی منتشر نشده است'}</h2><p>{error?'پس از راه‌اندازی سرویس یا برقراری اتصال دوباره تلاش کنید.':staff?'اولین چالش باشگاه را ایجاد کنید.':'چالش‌های جدید به‌محض انتشار در اینجا نمایش داده می‌شوند.'}</p>{staff&&<button className="ch-primary" onClick={()=>{setEditing(null);setDialog('event');}}>ساخت چالش</button>}</div>}
+        {!shown.length&&!data.rounds.some(r=>staff&&!r.winnerId&&!r.cancelledAt&&filter==='all'&&!search)&&<div className="ch-empty"><Symbol name="trophy" size={42}/><h2>{!available?'چالش‌های واقعی هنوز فعال نیستند':search||filter!=='all'?'چالشی با این فیلتر نیست':'هنوز چالشی منتشر نشده است'}</h2><p>{!available?'پس از اتصال سرویس ذخیره‌سازی، چالش‌های واقعی در اینجا نمایش داده می‌شوند.':staff?'اولین چالش باشگاه را ایجاد کنید.':'چالش‌های جدید به‌محض انتشار در اینجا نمایش داده می‌شوند.'}</p>{staff&&<button className="ch-primary" onClick={()=>{setEditing(null);setDialog('event');}}>ساخت چالش</button>}</div>}
       </>}
       <footer className="ch-footer">رده‌های سنی و وزنی صرفاً برای شرایط منصفانه شرکت در رقابت‌اند؛ اطلاعات فردی اعضا عمومی نمی‌شود.</footer>
     </main>
-    {dialog==='login'&&<LoginDialog onClose={()=>setDialog(null)} onLogin={d=>{setData(d);setDialog(null);setError('');setNotice('خوش آمدید!');}}/>}
-    {dialog==='password'&&<PasswordDialog onClose={()=>setDialog(null)} onDone={()=>{setDialog(null);setNotice('رمز عبور تغییر کرد.');}}/>}
+    {dialog==='login'&&!demo&&<LoginDialog onClose={()=>setDialog(null)} onLogin={d=>{setData(d);setDialog(null);setError('');setNotice('خوش آمدید!');}}/>}
+    {dialog==='password'&&!demo&&<PasswordDialog onClose={()=>setDialog(null)} onDone={()=>{setDialog(null);setNotice('رمز عبور تغییر کرد.');}}/>}
     {dialog==='round'&&staff&&<RoundDialog onClose={()=>setDialog(null)} onDone={d=>{setData(d);setDialog(null);setNotice('دوره رأی‌گیری ساخته شد.');}}/>}
     {dialog==='event'&&staff&&<EventDialog editing={editing} rounds={data.rounds} onClose={()=>setDialog(null)} onDone={d=>{setData(d);setDialog(null);setNotice('چالش ذخیره شد.');}}/>}
     {dialog==='accounts'&&data.me&&staff&&<AccountsDialog me={data.me} onClose={()=>setDialog(null)} onChanged={()=>{void refresh();}}/>}
@@ -143,21 +147,25 @@ function FormFooter({busy,onClose,label,error}:{busy:boolean;onClose:()=>void;la
   return <>{error&&<p className="ch-alert" role="alert">{error}</p>}<div className="ch-form-actions"><button type="button" className="ch-secondary" onClick={onClose}>انصراف</button><button type="submit" className="ch-primary" disabled={busy}>{busy?'در حال ثبت…':label}</button></div></>;
 }
 function LoginDialog({onClose,onLogin}:{onClose:()=>void;onLogin:(d:ChallengeState)=>void}) {
+  const api=useContext(ChallengeApiContext);
   const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   async function submit(e:FormEvent){e.preventDefault();setBusy(true);setError('');try{onLogin(await api<ChallengeState>('/login','POST',{username,password}));}catch(e){setError(errText(e));}finally{setBusy(false);}}
   return <Modal title="ورود به حساب چالش‌ها" onClose={onClose}><p className="ch-muted">نام کاربری و رمز اختصاصی را از مربی یا مدیر باشگاه دریافت کنید. حساب تمرین فعلی هنوز به سرویس چالش‌ها متصل نیست.</p><form className="ch-form" onSubmit={submit}><label>نام کاربری<input dir="ltr" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/></label><label>رمز عبور<input dir="ltr" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><FormFooter busy={busy} onClose={onClose} label="ورود" error={error}/></form></Modal>;
 }
 function PasswordDialog({onClose,onDone}:{onClose:()=>void;onDone:()=>void}) {
+  const api=useContext(ChallengeApiContext);
   const [current,setCurrent]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   async function submit(e:FormEvent){e.preventDefault();if(password!==confirm){setError('تکرار رمز عبور یکسان نیست.');return;}setBusy(true);setError('');try{await api('/password','POST',{current,password});onDone();}catch(e){setError(errText(e));}finally{setBusy(false);}}
   return <Modal title="تغییر رمز عبور" onClose={onClose}><form className="ch-form" onSubmit={submit}><label>رمز فعلی<input type="password" dir="ltr" autoComplete="current-password" required value={current} onChange={e=>setCurrent(e.target.value)}/></label><label>رمز جدید (حداقل ۱۲ کاراکتر)<input type="password" dir="ltr" autoComplete="new-password" minLength={12} maxLength={200} required value={password} onChange={e=>setPassword(e.target.value)}/></label><label>تکرار رمز جدید<input type="password" dir="ltr" autoComplete="new-password" required value={confirm} onChange={e=>setConfirm(e.target.value)}/></label><FormFooter busy={busy} error={error} label="تغییر رمز" onClose={onClose}/></form></Modal>;
 }
 function RoundDialog({onClose,onDone}:{onClose:()=>void;onDone:(d:ChallengeState)=>void}) {
+  const api=useContext(ChallengeApiContext);
   const [title,setTitle]=useState(''),[deadline,setDeadline]=useState(localDate(new Date(Date.now()+7*86400000).toISOString())),[busy,setBusy]=useState(false),[error,setError]=useState('');
   async function submit(e:FormEvent){e.preventDefault();setBusy(true);setError('');try{onDone(await api<ChallengeState>('/rounds','POST',{title,deadline:iso(deadline)}));}catch(e){setError(errText(e));}finally{setBusy(false);}}
   return <Modal title="دوره رأی‌گیری جدید" onClose={onClose}><p className="ch-muted">پس از ساخت دوره، گزینه‌ها را از فرم چالش جدید به همین دوره اضافه کنید. هر عضو در این دوره فقط یک رأی خواهد داشت.</p><form className="ch-form" onSubmit={submit}><label>عنوان دوره<input required maxLength={100} value={title} onChange={e=>setTitle(e.target.value)} placeholder="مثلاً چالش ماه آینده"/></label><label>پایان رأی‌گیری (تاریخ میلادی، ساعت تهران)<input type="datetime-local" dir="ltr" required value={deadline} onChange={e=>setDeadline(e.target.value)}/></label><FormFooter busy={busy} error={error} label="ایجاد دوره" onClose={onClose}/></form></Modal>;
 }
 function EventDialog({editing,rounds,onClose,onDone}:{editing:Challenge|null;rounds:Round[];onClose:()=>void;onDone:(d:ChallengeState)=>void}) {
+  const api=useContext(ChallengeApiContext);
   const time=(days:number)=>localDate(new Date(Date.now()+days*86400000).toISOString());
   const [f,setF]=useState({title:editing?.title??'',description:editing?.description??'',category:editing?.category??CATEGORIES[0],level:editing?.level??LEVELS[0],
     rules:editing?.rules??'',location:editing?.location??'',prize:editing?.prize??'',startsAt:editing?localDate(editing.startsAt):time(14),endsAt:editing?localDate(editing.endsAt):time(15),registrationUntil:editing?localDate(editing.registrationUntil):time(13),
@@ -186,6 +194,7 @@ function EventDialog({editing,rounds,onClose,onDone}:{editing:Challenge|null;rou
   </form></Modal>;
 }
 function AccountsDialog({me,onClose,onChanged}:{me:Account;onClose:()=>void;onChanged:()=>void}) {
+  const api=useContext(ChallengeApiContext);
   const [accounts,setAccounts]=useState<Account[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false),[editing,setEditing]=useState<Account|null>(null),[formOpen,setFormOpen]=useState(false),[query,setQuery]=useState(''),[notice,setNotice]=useState('');
   const blank={username:'',name:'',role:'member' as 'member'|'coach',birthDate:'',weight:'',password:'',disabled:false};
   const [f,setF]=useState(blank);
@@ -211,6 +220,7 @@ function AccountsDialog({me,onClose,onChanged}:{me:Account;onClose:()=>void;onCh
   </Modal>;
 }
 function DetailDialog({c,me,staff,round,onClose,onLogin,onEdit,onChanged,onState}:{c:Challenge;me:Account|null;staff:boolean;round?:Round;onClose:()=>void;onLogin:()=>void;onEdit:()=>void;onChanged:()=>void;onState:(d:ChallengeState)=>void}) {
+  const api=useContext(ChallengeApiContext);
   const [comments,setComments]=useState<Comment[]>([]),[participants,setParticipants]=useState<Participant[]|null>(null),[text,setText]=useState(''),[result,setResult]=useState(c.result),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(Boolean(me));
   const readComments=()=>api<{comments:Comment[]}>(`/events/${c.id}/comments`).then(d=>setComments(d.comments));
   useEffect(()=>{if(me){setLoading(true);readComments().catch(e=>setError(errText(e))).finally(()=>setLoading(false));}},[c.id,me?.id]);

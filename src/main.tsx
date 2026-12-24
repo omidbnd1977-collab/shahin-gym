@@ -6,6 +6,7 @@ import './styles.css';
 const TrainerDashboard = lazy(() => import('./TrainerDashboard'));
 const MemberPortal = lazy(() => import('./MemberPortal'));
 const Challenges = lazy(() => import('./Challenges'));
+const ChallengesPreview = lazy(() => import('./ChallengesPreview'));
 
 type IconName = 'arrow' | 'play' | 'menu' | 'close' | 'instagram' | 'facebook' | 'check' | 'quote';
 
@@ -922,38 +923,31 @@ function App({ onChallenges }: { onChallenges: () => void }) {
 }
 
 function Root() {
-  const [challengesOpen, setChallengesOpen] = useState(window.location.hash === '#challenges');
-  const [siteMounted, setSiteMounted] = useState(window.location.hash !== '#challenges');
-  useEffect(() => {
-    const onHashChange = () => {
-      const open = window.location.hash === '#challenges';
-      setChallengesOpen(open);
-      if (!open) setSiteMounted(true);
+  const readRoute=()=>window.location.hash==='#challenges-preview'?'preview':window.location.hash==='#challenges'?'live':'site';
+  const [route,setRoute]=useState(readRoute);
+  const [siteMounted,setSiteMounted]=useState(route==='site');
+  useEffect(()=>{
+    const onHashChange=()=>{
+      const next=readRoute();
+      setRoute(next);
+      if(next==='site')setSiteMounted(true);
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-  useEffect(() => {
-    document.title = challengesOpen ? 'چالش‌های ورزشی | باشگاه شاهین' : 'باشگاه بدنسازی شاهین';
-    if (!challengesOpen) {
-      const frame = requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); });
-      return () => cancelAnimationFrame(frame);
+    window.addEventListener('hashchange',onHashChange);
+    return()=>window.removeEventListener('hashchange',onHashChange);
+  },[]);
+  useEffect(()=>{
+    document.title=route==='preview'?'پیش‌نمایش چالش‌ها | باشگاه شاهین':route==='live'?'چالش‌های ورزشی | باشگاه شاهین':'باشگاه بدنسازی شاهین';
+    if(route==='site'){
+      const frame=requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
+      return()=>cancelAnimationFrame(frame);
     }
-  }, [challengesOpen]);
-  const open = () => {
-    setChallengesOpen(true);
-    window.location.hash = 'challenges';
-    window.scrollTo(0, 0);
-  };
-  const close = () => {
-    history.replaceState(null, '', window.location.pathname + window.location.search);
-    setSiteMounted(true);
-    setChallengesOpen(false);
-    window.scrollTo(0, 0);
-  };
+  },[route]);
+  const open=()=>{setRoute('live');window.location.hash='challenges';window.scrollTo(0,0);};
+  const openPreview=()=>{setRoute('preview');window.location.hash='challenges-preview';window.scrollTo(0,0);};
+  const close=()=>{history.replaceState(null,'',window.location.pathname+window.location.search);setSiteMounted(true);setRoute('site');window.scrollTo(0,0);};
   return <>
-    {siteMounted && <div hidden={challengesOpen}><App onChallenges={open}/></div>}
-    {challengesOpen && <Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری چالش‌ها…</div>}><Challenges onExit={close}/></Suspense>}
+    {siteMounted&&<div hidden={route!=='site'}><App onChallenges={open}/></div>}
+    {route!=='site'&&<Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری چالش‌ها…</div>}>{route==='preview'?<ChallengesPreview onExit={close}/>:<Challenges onExit={close} onPreview={openPreview}/>}</Suspense>}
   </>;
 }
 

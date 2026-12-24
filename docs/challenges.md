@@ -2,6 +2,8 @@
 
 The public page is accessible at `/#challenges`, and the site navigation, trainer dashboard and member portal include a shortcut. This is a separate **server-backed** service; the existing browser-local training and nutrition accounts are not an authentication authority and are not uploaded or automatically migrated.
 
+The separate route `/#challenges-preview` offers an explicitly labeled, browser-memory-only demo with fictional records and sample roles. It never uses the production API, and leaving or reloading the preview resets its data. When the live API is unavailable, the live page offers a link to this demo. Do not enter real information in it.
+
 ## Local development
 
 Use Node.js 22.13+ (Node 24 recommended). Run:
@@ -50,4 +52,4 @@ The current Blueprint (`render.yaml`) uses a free web service. The new API is in
 
 - The legacy training/nutrition system remains browser-local; its credentials cannot grant challenge permissions. Existing members need separate challenge accounts until a future migration of the old portal to server-backed authentication.
 - Staff manage membership, age and weight information; verify their accuracy at the club. The new module does not collect payment or automatically send notifications or issue certificates.
-- Do not use default credentials in production. Keep access to the private database and environment secrets restricted. No live production deployment or paid infrastructure is enabled by this PR.
+- Do not use default credentials in production. Keep access to the private database and environment secrets restricted. The free deployment can expose the opt-in preview without enabling real records. Persistent storage requires separate configuration; no paid infrastructure is provisioned by this change.
