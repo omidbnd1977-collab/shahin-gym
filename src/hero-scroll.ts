@@ -23,7 +23,28 @@ export function sheetTile(frame: number) {
   return { sheet: Math.floor(f / FRAMES_PER_SHEET), x: (tile % 3) * FLIGHT_WIDTH, y: Math.floor(tile / 3) * FLIGHT_HEIGHT };
 }
 
-export function previewTile(frame: number) {
-  const i = Math.max(0, Math.min(63, Math.round(frame / 3)));
-  return { x: (i % 8) * 320, y: Math.floor(i / 8) * 180 };
+// Choose a sharp frame, never a blurred substitute. When the exact sheet
+// is not decoded yet, retain the closest already displayed/decoded frame.
+export function closestSharpFrame(target: number, current: number, availableSheets: Iterable<number>) {
+  const desired = Math.max(0, Math.min(FLIGHT_FRAMES - 1, Math.round(target)));
+  let best = Math.max(0, Math.min(FLIGHT_FRAMES - 1, Math.round(current)));
+  for (const sheet of availableSheets) {
+    if (!Number.isInteger(sheet) || sheet < 0 || sheet >= SHEET_COUNT) continue;
+    const first = sheet * FRAMES_PER_SHEET;
+    const last = first + FRAMES_PER_SHEET - 1;
+    const candidate = Math.max(first, Math.min(last, desired));
+    if (Math.abs(candidate - desired) < Math.abs(best - desired)) best = candidate;
+  }
+  return best;
+}
+
+export function nearbySheets(index: number, direction: number, phone: boolean) {
+  const d = direction < 0 ? -1 : 1;
+  return [...new Set([index, index + d, index - d, ...(phone ? [] : [index + d * 2])])]
+    .filter(i => i >= 0 && i < SHEET_COUNT);
+}
+
+export function sheetDownloadOrder(priority: number[], allowBackground: boolean) {
+  const rest = allowBackground ? Array.from({ length: SHEET_COUNT }, (_, i) => i) : [];
+  return [...new Set([...priority, ...rest])].filter(i => i >= 0 && i < SHEET_COUNT);
 }

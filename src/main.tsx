@@ -4,7 +4,7 @@ import { bodyContours } from './bodyContours';
 import './styles.css';
 import './premium-ui.css';
 import { useChallengeActivity } from './challenge-activity';
-import { FLIGHT_WIDTH, FLIGHT_HEIGHT, SHEET_COUNT, scrollProgress, frameAt, sheetTile, previewTile } from './hero-scroll';
+import { FLIGHT_WIDTH, FLIGHT_HEIGHT, SHEET_COUNT, scrollProgress, frameAt, sheetTile, closestSharpFrame, nearbySheets, sheetDownloadOrder } from './hero-scroll';
 
 const TrainerDashboard = lazy(() => import('./TrainerDashboard'));
 const MemberPortal = lazy(() => import('./MemberPortal'));
@@ -138,74 +138,161 @@ function App({ onChallenges }: { onChallenges: () => void }) {
     if (!hero || !canvas || !sticky || !layer) return;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const phone = window.matchMedia('(max-width: 850px)');
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx || reduced.matches) { hero.classList.add('is-flight-done'); return; }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const lowBandwidth = !!connection?.saveData || /^(slow-2g|2g|3g)$/.test(connection?.effectiveType || '');
+    const controller = new AbortController();
     let raf = 0;
     let disposed = false;
     let lastProgress = 0;
     let direction = 1;
     let paintedFrame = -1;
-    let paintedQuality = '';
-    const sheets = new Map<number, { image: HTMLImageElement; ready: boolean }>();
-    const failed = new Set<number>();
-    const preview = new Image();
-    let previewReady = false;
+    let targetFrame = 0;
+    let wanted = nearbySheets(0, 1, phone.matches);
+    let heroVisible = true;
+    // Compressed sheets are small enough to keep for instant reversal;
+    // large decoded images must stay bounded, especially on mobile Safari.
+    const buffered = new Map<number, Blob>();
+    const fetching = new Set<number>();
+    const decoding = new Set<number>();
+    const decoded = new Map<number, ImageBitmap | HTMLImageElement>();
+    const failures = new Map<number, number>();
+    const retryTimers = new Set<number>();
 
     function schedule() {
       if (!disposed && !raf) raf = requestAnimationFrame(paint);
     }
-    function loadSheet(index: number, priority: 'high' | 'low' = 'low') {
-      if (index < 0 || index >= SHEET_COUNT || sheets.has(index) || failed.has(index)) return;
-      const image = new Image();
-      const entry = { image, ready: false };
-      sheets.set(index, entry);
-      image.decoding = 'async';
-      image.fetchPriority = priority;
-      image.onload = () => {
-        if (disposed || sheets.get(index) !== entry) return;
-        entry.ready = true;
-        schedule();
-      };
-      image.onerror = () => {
-        if (disposed || sheets.get(index) !== entry) return;
-        sheets.delete(index);
-        failed.add(index);
-        schedule();
-      };
-      image.src = `${HERO_SHEET_BASE}sheet-${String(index + 1).padStart(2, '0')}.webp`;
+    function release(image: ImageBitmap | HTMLImageElement) {
+      if ('close' in image) image.close();
+      else image.src = '';
     }
-    function keepNearby(index: number, direction: number) {
-      // Hold no more than four full-size decoded sheets in memory. Load the
-      // current sheet first and the next two in the direction of scrolling.
-      const wanted = new Set([index, index + direction, index + direction * 2, index - direction].filter(i => i >= 0 && i < SHEET_COUNT));
-      for (const [i, entry] of sheets) {
-        if (wanted.has(i)) continue;
-        entry.image.onload = null;
-        entry.image.onerror = null;
-        sheets.delete(i);
+    function trimDecoded() {
+      const limit = phone.matches ? 3 : 4;
+      for (const [index, image] of decoded) {
+        if (wanted.includes(index)) continue;
+        // Keep the most recent full-resolution frame on the canvas itself;
+        // no need to retain off-screen decoded atlases to support reversals.
+        release(image);
+        decoded.delete(index);
       }
-      loadSheet(index, 'high');
-      wanted.forEach(i => loadSheet(i));
+      while (decoded.size > limit) {
+        const index = [...decoded.keys()].sort((a, b) => wanted.indexOf(b) - wanted.indexOf(a))[0];
+        const image = decoded.get(index);
+        if (image) release(image);
+        decoded.delete(index);
+      }
+      if (hero) hero.dataset.flightDecoded = String(decoded.size);
     }
-    function draw(frame: number, image: HTMLImageElement, x: number, y: number, w: number, h: number, quality: string) {
-      if (!ctx || !hero || !canvas || !layer || (paintedFrame === frame && paintedQuality === quality)) return;
-      ctx.drawImage(image, x, y, w, h, 0, 0, FLIGHT_WIDTH, FLIGHT_HEIGHT);
+    async function decodeImage(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
+      if (typeof createImageBitmap === 'function') {
+        try { return await createImageBitmap(blob); } catch { /* Older WebKit: use image decode. */ }
+      }
+      const url = URL.createObjectURL(blob);
+      const image = new Image();
+      try {
+        image.decoding = 'async';
+        const loaded = new Promise<void>((resolve, reject) => {
+          image.onload = () => resolve();
+          image.onerror = () => reject(new Error('Flight image decode failed'));
+        });
+        image.src = url;
+        await loaded;
+        if (typeof image.decode === 'function') await image.decode().catch(() => undefined);
+        return image;
+      } finally { URL.revokeObjectURL(url); }
+    }
+    function download(index: number, priority: 'high' | 'low') {
+      fetching.add(index);
+      const options: RequestInit & { priority?: 'high' | 'low' } = {
+        cache: 'force-cache', signal: controller.signal, priority,
+      };
+      void fetch(`${HERO_SHEET_BASE}sheet-${String(index + 1).padStart(2, '0')}.webp`, options)
+        .then(response => {
+          if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('Flight sheet unavailable');
+          return response.blob();
+        })
+        .then(blob => {
+          if (disposed) return;
+          buffered.set(index, blob);
+          failures.delete(index);
+          if (hero) hero.dataset.flightBuffered = String(buffered.size);
+        })
+        .catch(() => {
+          if (disposed) return;
+          const count = (failures.get(index) || 0) + 1;
+          failures.set(index, count);
+          if (count < 3) {
+            const timer = window.setTimeout(() => { retryTimers.delete(timer); schedule(); }, 600 * count);
+            retryTimers.add(timer);
+          }
+        })
+        .finally(() => { fetching.delete(index); if (!disposed) schedule(); });
+    }
+    function prepare(index: number, blob: Blob) {
+      decoding.add(index);
+      void decodeImage(blob).then(image => {
+        if (disposed || !wanted.includes(index)) { release(image); return; }
+        decoded.set(index, image);
+        trimDecoded();
+      }).catch(() => {
+        // Corrupt/unsupported media must never hang the page or reveal a blurry frame.
+        buffered.delete(index);
+        failures.set(index, 3);
+      }).finally(() => { decoding.delete(index); if (!disposed) schedule(); });
+    }
+    function pump() {
+      if (disposed) return;
+      const maxFetch = phone.matches ? 2 : 3;
+      const maxDecode = phone.matches ? 1 : 2;
+      // Near the scroll position gets priority. The remaining compressed
+      // frames warm in the background on ordinary connections, not on data saver.
+      const order = sheetDownloadOrder(wanted, heroVisible && !lowBandwidth);
+      for (const index of order) {
+        if (fetching.size >= maxFetch) break;
+        if (buffered.has(index) || fetching.has(index) || (failures.get(index) || 0) >= 3) continue;
+        // Retry failed files only after the cooldown; normal draws aren't a retry loop.
+        if (failures.has(index) && retryTimers.size) continue;
+        download(index, wanted.includes(index) ? 'high' : 'low');
+      }
+      for (const index of wanted) {
+        if (decoding.size >= maxDecode) break;
+        const blob = buffered.get(index);
+        if (blob && !decoded.has(index) && !decoding.has(index)) prepare(index, blob);
+      }
+    }
+    function showPoster() {
+      if (!hero || !canvas || !layer) return;
+      canvas.classList.remove('is-ready');
+      layer.classList.remove('is-ready');
+      paintedFrame = -1;
+      hero.dataset.flightFrame = '0';
+      hero.dataset.flightQuality = 'poster';
+    }
+    function draw(frame: number) {
+      if (!hero || !ctx || !canvas || !layer || paintedFrame === frame) return;
+      const { sheet, x, y } = sheetTile(frame);
+      const image = decoded.get(sheet);
+      if (!image) return;
+      ctx.drawImage(image, x, y, FLIGHT_WIDTH, FLIGHT_HEIGHT, 0, 0, FLIGHT_WIDTH, FLIGHT_HEIGHT);
       paintedFrame = frame;
-      paintedQuality = quality;
       canvas.classList.add('is-ready');
       layer.classList.add('is-ready');
       hero.dataset.flightFrame = String(frame);
-      hero.dataset.flightQuality = quality;
+      hero.dataset.flightQuality = 'full';
     }
     function paint() {
       raf = 0;
       if (!hero || !sticky) return;
       const y = window.scrollY || document.documentElement.scrollTop || 0;
-      const stageTop = hero.getBoundingClientRect().top + y;
-      const progress = scrollProgress(y, stageTop, hero.offsetHeight, sticky.offsetHeight);
+      const rect = hero.getBoundingClientRect();
+      heroVisible = rect.bottom > 0 && rect.top < window.innerHeight;
+      const progress = scrollProgress(y, rect.top + y, hero.offsetHeight, sticky.offsetHeight);
       if (Math.abs(progress - lastProgress) > .00001) direction = progress < lastProgress ? -1 : 1;
       lastProgress = progress;
-      // Update the original zoom, title and flight hint from the same progress.
       hero.style.setProperty('--hero-progress', progress.toFixed(5));
       hero.classList.toggle('is-flight-done', progress >= .999);
       if (copy) {
@@ -213,34 +300,23 @@ function App({ onChallenges }: { onChallenges: () => void }) {
         copy.style.transform = `translate3d(-50%, ${progress * 28}px, 0)`;
       }
       flightHintRef.current?.classList.toggle('is-hidden', progress >= .04);
-      const frame = frameAt(progress);
-      hero.dataset.flightTarget = String(frame);
-      const { sheet, x, y: tileY } = sheetTile(frame);
-      keepNearby(sheet, direction);
-      const entry = sheets.get(sheet);
-      if (entry?.ready) {
-        draw(frame, entry.image, x, tileY, FLIGHT_WIDTH, FLIGHT_HEIGHT, 'full');
-      } else if (frame === 0) {
-        // Keep the original first-frame poster sharp during initial loading.
-        canvas?.classList.remove('is-ready');
-        layer?.classList.remove('is-ready');
-        paintedFrame = -1;
-        paintedQuality = '';
-        hero.dataset.flightFrame = '0';
-        hero.dataset.flightQuality = 'poster';
-      } else if (previewReady) {
-        // On a very quick scroll or slow network, don't freeze on a stale
-        // image: use a small complete preview and replace it with HD promptly.
-        const tile = previewTile(frame);
-        draw(frame, preview, tile.x, tile.y, 320, 180, 'preview');
+      targetFrame = frameAt(progress);
+      hero.dataset.flightTarget = String(targetFrame);
+      const { sheet } = sheetTile(targetFrame);
+      wanted = nearbySheets(sheet, direction, phone.matches);
+      trimDecoded();
+      pump();
+      if (decoded.has(sheet)) draw(targetFrame);
+      else if (targetFrame === 0) { if (paintedFrame !== -1) showPoster(); }
+      else {
+        // Never upscale the old 320px preview. Keep the last clear image or
+        // choose a closer full-quality frame until the exact one is decoded.
+        const candidate = closestSharpFrame(targetFrame, Math.max(0, paintedFrame), decoded.keys());
+        draw(candidate);
       }
     }
-    preview.decoding = 'async';
-    preview.fetchPriority = 'high';
-    preview.onload = () => { if (!disposed) { previewReady = true; schedule(); } };
-    preview.src = `${HERO_SHEET_BASE}preview.webp`;
+    showPoster();
     schedule();
-    // Native wheel/touch/keyboard scrolling is never intercepted or locked.
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule, { passive: true });
     window.visualViewport?.addEventListener('resize', schedule);
@@ -249,14 +325,16 @@ function App({ onChallenges }: { onChallenges: () => void }) {
     observer.observe(sticky);
     return () => {
       disposed = true;
+      controller.abort();
       observer.disconnect();
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       window.visualViewport?.removeEventListener('resize', schedule);
       if (raf) cancelAnimationFrame(raf);
-      preview.onload = null;
-      sheets.forEach(({ image }) => { image.onload = null; image.onerror = null; });
-      sheets.clear();
+      retryTimers.forEach(timer => window.clearTimeout(timer));
+      decoded.forEach(release);
+      decoded.clear();
+      buffered.clear();
     };
   }, [portalOpen]);
 
