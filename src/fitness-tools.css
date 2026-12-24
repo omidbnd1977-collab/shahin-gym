@@ -1,0 +1,60 @@
+/* Shared athlete progress workspace. Matches the existing red/charcoal identity. */
+.fitness-tools{--ft-ink:#21252c;--ft-muted:#59616b;--ft-accent:#ac3027;--ft-border:#e1e3e7;--ft-light:#f6f7f9;color:var(--ft-ink);font-family:var(--font);font-size:14px;line-height:1.75;min-width:0}
+.ft-progress{display:grid;gap:16px;padding:22px 0 8px}
+.ft-progress-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;background:radial-gradient(ellipse at 10% 10%,#65332d55,transparent 58%),linear-gradient(130deg,#17191e,#2c2020);padding:clamp(20px,4vw,36px);color:#fff;border:1px solid #352d30;border-radius:17px;box-shadow:0 12px 30px #27202119}
+.ft-progress-head h2{margin:5px 0 4px;color:#fff;font-size:clamp(22px,3vw,32px);font-weight:850;line-height:1.45}
+.ft-progress-head p{margin:0;color:#e3dfe1;font-size:14px}
+.ft-progress-head .ft-kicker{color:#ffb1a3;font-size:12px;font-weight:700}
+.ft-chip{padding:7px 12px;white-space:nowrap;border:1px solid #ffffff27;background:#ffffff0b;border-radius:30px;color:#f6e5e3;font-size:11px}
+.ft-note{margin:0;padding:10px 15px;border:1px solid #e6d5bd;background:#fff8ee;border-radius:10px;color:#74502d;font-size:12px}
+.ft-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ft-stat-grid article,.ft-panel{min-width:0;border:1px solid var(--ft-border);background:linear-gradient(145deg,#fff,#fbfbfc);border-radius:14px;box-shadow:0 6px 20px #2b26330a}
+.ft-stat-grid article{display:grid;gap:5px;padding:18px}
+.ft-stat-grid article span,.ft-stat-grid article p{margin:0;color:var(--ft-muted);font-size:12px}
+.ft-stat-grid article strong{font-size:clamp(24px,3vw,35px);line-height:1.35;color:var(--ft-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ft-stat-grid article strong small{font-weight:500;font-size:12px;color:var(--ft-muted)}
+.ft-panel{padding:clamp(15px,2.4vw,24px)}
+.ft-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:15px}
+.ft-panel-heading h3{margin:0;font-size:19px;color:var(--ft-ink);font-weight:800}
+.ft-segments,.ft-metric-filters{display:flex;flex-wrap:wrap;gap:5px}
+.ft-segments button,.ft-metric-filters button,.ft-primary,.ft-secondary,.ft-delete{font:inherit;font-weight:650;min-height:42px;border-radius:8px;cursor:pointer;padding:7px 12px}
+.ft-segments button,.ft-metric-filters button,.ft-secondary{background:#f7f7f8;border:1px solid #dedfe3;color:#4f565f}
+.ft-segments button[aria-pressed=true],.ft-metric-filters button[aria-pressed=true]{border-color:#b33229;background:#fff0ed;color:#9e2920}
+.ft-metric-filters{margin-bottom:20px;gap:7px}
+.ft-chart-area{position:relative;margin:16px 0 4px 44px;height:clamp(180px,29vw,320px)}
+.ft-chart-area svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ft-chart-gridline{position:absolute;inset-inline:0;border-top:1px dashed #dfe1e6;height:0}
+.ft-chart-gridline span{position:absolute;right:calc(100% + 7px);top:0;transform:translateY(-50%);white-space:nowrap;color:#68717c;font-size:11px;font-variant-numeric:tabular-nums}
+.ft-chart-point{display:block;position:absolute;transform:translate(-50%,-50%);width:9px;height:9px;border:2px solid #b52e25;border-radius:50%;background:#fff;z-index:1}
+.ft-chart-point[data-last=true]{width:13px;height:13px;background:#b52e25;border-color:#fff;box-shadow:0 0 0 2px #b52e25}
+.ft-chart-dates{display:flex;justify-content:space-between;margin-left:44px;color:#5e6570;font-size:11px}
+.ft-muted{font-size:12px;color:var(--ft-muted);margin:0}
+.ft-empty{display:grid;align-content:center;justify-items:center;min-height:140px;padding:20px;gap:5px;text-align:center;border:1px dashed #dce0e5;border-radius:10px;color:var(--ft-muted);background:#fafbfc}
+.ft-empty p{margin:0}
+.ft-record-layout{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.ft-form-mode{margin-bottom:15px}
+.ft-form{display:grid;gap:13px}
+.ft-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.ft-label{display:grid;gap:5px;min-width:0;font-size:13px;color:#343a43;font-weight:650}
+.ft-label small{font-size:11px;color:var(--ft-muted);font-weight:450}
+.ft-label input,.ft-label select{display:block;min-width:0;width:100%;height:46px;padding:8px 10px;border:1px solid #cbd0d7;border-radius:8px;background:#fff;color:#21252c;font:inherit;font-size:15px}
+.ft-label input[type=date],.ft-label input[type=number]{direction:ltr;text-align:right}
+.ft-primary{background:linear-gradient(145deg,#c74436,#a92b22);color:white;border:1px solid #a92b22;box-shadow:0 3px 8px #b62d2220}
+.ft-primary:hover{background:#98251e}
+.ft-history{display:grid;gap:7px;max-height:430px;overflow:auto;overscroll-behavior:contain}
+.ft-history article{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 10px;border:1px solid #e4e6e9;border-radius:9px;background:#fff}
+.ft-history article b{font-size:13px;color:var(--ft-ink)}
+.ft-history article p{margin:4px 0 0;font-size:12px;color:var(--ft-muted)}
+.ft-delete{flex-shrink:0;min-height:36px;font-size:11px;background:#fff;border:1px solid #ead3d1;color:#a52c23}
+.ft-delete-confirm{margin-top:12px;padding:12px;background:#fff5f2;border:1px solid #e6c6c1;border-radius:8px}
+.ft-delete-confirm p{margin:0 0 8px}
+.ft-delete-confirm button{margin-inline-end:6px}
+.ft-success,.ft-error{padding:9px 12px;background:#edf8f1;border-radius:8px;color:#205d3b;margin:0;font-size:13px}
+.ft-error{background:#fff0ed;color:#9e2920}
+.td-progress-workspace{display:grid;gap:12px}
+.td-progress-workspace .ft-progress{padding-top:0}
+.mp-demo-progress{display:flex;align-items:center;justify-content:flex-start;gap:9px;width:100%;min-height:46px;padding:10px 13px;margin-top:12px;background:#fff3ef;border:1px solid #dfb1a9;border-radius:9px;color:#992d23;font-weight:700;cursor:pointer;text-align:right}
+.mp-demo-progress span{margin-inline-start:auto}
+.member-portal .mp-tabs{flex-wrap:wrap}
+@media(max-width:760px){.ft-progress-head{flex-direction:column;gap:10px}.ft-progress-head p{font-size:13px}.ft-record-layout{grid-template-columns:minmax(0,1fr)}.ft-stat-grid{gap:7px}.ft-stat-grid article{padding:10px 8px;gap:4px}.ft-stat-grid article span,.ft-stat-grid article p,.ft-stat-grid article strong small{font-size:10px}.ft-stat-grid article strong{font-size:23px}.ft-panel-heading h3{font-size:17px}.ft-segments button,.ft-metric-filters button{padding:7px 9px;font-size:12px}.ft-form input,.ft-form select{font-size:16px}.member-portal .mp-tabs button{flex:1 1 43%;font-size:12px}.trainer-app .td-side-nav{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:360px){.ft-stat-grid article strong{font-size:19px}.ft-label small{font-size:10px}.ft-form-grid{gap:8px}.trainer-app .td-side-nav button{font-size:9px!important}}

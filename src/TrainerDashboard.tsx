@@ -2,8 +2,9 @@ import type { ChallengeActivity } from './challenge-activity';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import './trainer-dashboard.css';
+import ProgressDashboard from './ProgressDashboard';
 
-type Section = 'overview' | 'members' | 'training' | 'nutrition';
+type Section = 'overview' | 'members' | 'training' | 'nutrition' | 'progress';
 type ExerciseCategory = 'سینه - بالاسینه' | 'سینه - وسط سینه' | 'سینه - زیرسینه' | 'سرشانه - جلویی' | 'سرشانه - میانی' | 'سرشانه - پشتی' | 'پشت و زیربغل' | 'جلو بازو' | 'پشت بازو' | 'ساعد' | 'چهارسر ران' | 'پشت پا' | 'باسن' | 'ساق پا' | 'شکم و میان‌تنه' | 'هوازی';
 type Exercise = { id: string; name: string; category: ExerciseCategory; equipment: string; custom?: boolean };
 type AssignedExercise = { id: string; exerciseId: string; name: string; category: ExerciseCategory; equipment: string; sets: string; setReps?: string[]; reps: string; rest: string };
@@ -15,6 +16,7 @@ const EXERCISE_STORAGE_KEY = 'shahin-exercise-library-v1';
 export const MEMBER_STORAGE_KEY = STORAGE_KEY;
 
 const exerciseCategories: ExerciseCategory[] = ['سینه - بالاسینه', 'سینه - وسط سینه', 'سینه - زیرسینه', 'سرشانه - جلویی', 'سرشانه - میانی', 'سرشانه - پشتی', 'پشت و زیربغل', 'جلو بازو', 'پشت بازو', 'ساعد', 'چهارسر ران', 'پشت پا', 'باسن', 'ساق پا', 'شکم و میان‌تنه', 'هوازی'];
+
 type ExerciseAssignmentForm = { exerciseId: string; sets: string; reps: string; rest: string; setReps: string[] };
 
 const starterExercises: Exercise[] = [
@@ -78,9 +80,10 @@ const starterExercises: Exercise[] = [
   { id: 'rowing-machine', name: 'دستگاه روئینگ', category: 'هوازی', equipment: 'دستگاه روئینگ' },
 ];
 
-function readExerciseLibrary(): Exercise[] {
+export function readExerciseLibrary(): Exercise[] {
   try { const stored = localStorage.getItem(EXERCISE_STORAGE_KEY); return stored ? JSON.parse(stored) as Exercise[] : starterExercises; } catch { return starterExercises; }
 }
+
 
 const workoutPlans = [
   { id: 'upper-lower', name: 'بالا تنه / پایین تنه', level: 'متوسط', days: '۴ روز در هفته', focus: 'قدرت و عضله‌سازی', exercises: [{ name: 'اسکوات هالتر', sets: '۴', reps: '۸ تا ۱۰', rest: '۹۰ ثانیه' }, { name: 'پرس سینه', sets: '۴', reps: '۸ تا ۱۲', rest: '۹۰ ثانیه' }, { name: 'ددلیفت رومانیایی', sets: '۳', reps: '۱۰ تا ۱۲', rest: '۷۵ ثانیه' }, { name: 'پارویی سیم‌کش', sets: '۳', reps: '۱۰ تا ۱۲', rest: '۶۰ ثانیه' }] },
@@ -109,7 +112,7 @@ const starterMembers: Member[] = [
 ];
 
 const navItems: { id: Section; label: string; icon: string }[] = [
-  { id: 'overview', label: 'نمای کلی', icon: 'grid' }, { id: 'members', label: 'اعضای باشگاه', icon: 'users' }, { id: 'training', label: 'برنامه تمرین', icon: 'barbell' }, { id: 'nutrition', label: 'تغذیه و مواد مغذی', icon: 'nutrition' },
+  { id: 'overview', label: 'نمای کلی', icon: 'grid' }, { id: 'members', label: 'اعضای باشگاه', icon: 'users' }, { id: 'training', label: 'برنامه تمرین', icon: 'barbell' }, { id: 'nutrition', label: 'تغذیه و مواد مغذی', icon: 'nutrition' }, { id: 'progress', label: 'پیشرفت اعضا', icon: 'chart' },
 ];
 
 function readMembers(): Member[] {
@@ -118,6 +121,7 @@ function readMembers(): Member[] {
 
 function Icon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, React.ReactNode> = {
+    chart: <><path d="M3 3v18h18M6 15l5-5 4 3 6-7" /></>,
     trophy: <><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-8 0v-3h8v3" /></>,
     grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
     users: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="10" cy="7" r="4" /><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
@@ -257,7 +261,9 @@ export default function TrainerDashboard({ onExit, onChallenges, challengeActivi
             <section className="td-panel td-shortcuts"><PanelHeading title="دسترسی سریع" detail="کارهای پرتکرار مربی" /><div className="td-shortcut-grid"><button onClick={() => { setShowMemberForm(true); setSection('members'); }}><span className="td-shortcut-icon green"><Icon name="plus" /></span><b>ثبت عضو</b><small>ساخت پروندهٔ جدید</small></button><button onClick={() => changeSection('training')}><span className="td-shortcut-icon blue"><Icon name="barbell" /></span><b>تخصیص تمرین</b><small>انتخاب برنامهٔ آماده</small></button><button onClick={() => changeSection('nutrition')}><span className="td-shortcut-icon amber"><Icon name="nutrition" /></span><b>ثبت تغذیه</b><small>محاسبهٔ مواد مغذی</small></button></div></section></div></>}
 
         {section === 'members' && <section className="td-members-layout"><div className="td-panel td-members-list"><div className="td-panel-heading"><div><h2>فهرست اعضا</h2><p>{members.length.toLocaleString('fa-IR')} پروندهٔ ثبت‌شده</p></div><button className="td-primary-button compact" onClick={() => setShowMemberForm(true)}><Icon name="plus" /> افزودن عضو</button></div><label className="td-search"><Icon name="search" /><input value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} placeholder="جست‌وجوی نام، تلفن یا هدف" /></label><div className="td-member-list-items">{visibleMembers.map((member, index) => <button key={member.id} className={`td-member-list-item ${selectedMember?.id === member.id ? 'active' : ''}`} onClick={() => selectMember(member.id)}><span className={`td-member-avatar tone-${index % 4}`}>{member.name.slice(0, 1)}</span><span><b>{member.name}</b><small>{member.goal} · {member.weight} کیلو</small></span><i className="td-member-indicator" /></button>)}{visibleMembers.length === 0 && <EmptyState text="عضوی با این مشخصات پیدا نشد." />}</div></div>
-          {selectedMember ? <div className="td-panel td-member-detail"><div className="td-member-profile"><span className="td-profile-avatar">{selectedMember.name.slice(0, 1)}</span><div><h2>{selectedMember.name}</h2><p>{selectedMember.goal} <span>•</span> عضویت از {selectedMember.joined}</p></div><span className="td-status"><i /> فعال</span></div><div className="td-profile-facts"><div><span>شماره تماس</span><b>{selectedMember.phone}</b></div><div><span>ایمیل</span><b>{selectedMember.email || 'ثبت نشده'}</b></div><div><span>وزن فعلی</span><b>{selectedMember.weight.toLocaleString('fa-IR')} کیلوگرم</b></div><div><span>کد ورود عضو</span><b className="td-access-code">{resetCodeMemberId === selectedMember.id ? selectedMember.accessCode : '••••••'}</b><button className="td-code-action" onClick={() => revealOrCreateAccessCode(selectedMember)}>نمایش / بازیابی کد</button></div></div><div className="td-detail-actions"><button onClick={() => changeSection('training')}><Icon name="barbell" /> برنامهٔ تمرین</button><button onClick={() => changeSection('nutrition')}><Icon name="nutrition" /> برنامهٔ تغذیه</button><button className="danger" onClick={() => { const remaining = members.filter((member) => member.id !== selectedMember.id); setMembers(remaining); setSelectedId(remaining[0]?.id ?? ''); setNotice('پروندهٔ عضو حذف شد.'); }}><Icon name="trash" /> حذف عضو</button></div><div className="td-detail-note"><Icon name="check" /><span>اطلاعات این عضو به‌صورت خودکار در همین مرورگر ذخیره می‌شود.</span></div></div> : <div className="td-panel"><EmptyState text="برای مشاهدهٔ پرونده، عضو انتخاب کنید." /></div>}</section>}
+          {selectedMember ? <div className="td-panel td-member-detail"><div className="td-member-profile"><span className="td-profile-avatar">{selectedMember.name.slice(0, 1)}</span><div><h2>{selectedMember.name}</h2><p>{selectedMember.goal} <span>•</span> عضویت از {selectedMember.joined}</p></div><span className="td-status"><i /> فعال</span></div><div className="td-profile-facts"><div><span>شماره تماس</span><b>{selectedMember.phone}</b></div><div><span>ایمیل</span><b>{selectedMember.email || 'ثبت نشده'}</b></div><div><span>وزن فعلی</span><b>{selectedMember.weight.toLocaleString('fa-IR')} کیلوگرم</b></div><div><span>کد ورود عضو</span><b className="td-access-code">{resetCodeMemberId === selectedMember.id ? selectedMember.accessCode : '••••••'}</b><button className="td-code-action" onClick={() => revealOrCreateAccessCode(selectedMember)}>نمایش / بازیابی کد</button></div></div><div className="td-detail-actions"><button onClick={() => changeSection('training')}><Icon name="barbell" /> برنامهٔ تمرین</button><button onClick={() => changeSection('nutrition')}><Icon name="nutrition" /> برنامهٔ تغذیه</button><button onClick={() => changeSection('progress')}><Icon name="chart" /> نمودار پیشرفت</button><button className="danger" onClick={() => { const remaining = members.filter((member) => member.id !== selectedMember.id); setMembers(remaining); setSelectedId(remaining[0]?.id ?? ''); setNotice('پروندهٔ عضو حذف شد.'); }}><Icon name="trash" /> حذف عضو</button></div><div className="td-detail-note"><Icon name="check" /><span>اطلاعات این عضو به‌صورت خودکار در همین مرورگر ذخیره می‌شود.</span></div></div> : <div className="td-panel"><EmptyState text="برای مشاهدهٔ پرونده، عضو انتخاب کنید." /></div>}</section>}
+
+        {section === 'progress' && <section className="td-progress-workspace"><div className="td-panel"><label className="td-field-label">عضو موردنظر<select value={selectedMember?.id ?? ''} onChange={(event) => selectMember(event.target.value)}>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label></div>{selectedMember ? <ProgressDashboard key={selectedMember.id} memberId={selectedMember.id} memberName={selectedMember.name} assignedExercises={selectedMember.workoutExercises ?? []} exerciseOptions={exerciseLibrary} /> : <EmptyState text="ابتدا یک عضو ثبت کنید." />}</section>}
 
         {section === 'training' && <section className="td-training-workspace">
           <div className="td-panel td-training-controls">
