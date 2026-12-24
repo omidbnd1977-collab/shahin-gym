@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "start": "node server/run.mjs preview",
     "preview": "node server/run.mjs preview",
-    "test:challenges": "node --test tests/challenges.test.mjs"
+    "test:challenges": "node --experimental-strip-types --test tests/challenges.test.mjs tests/challenge-activity.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

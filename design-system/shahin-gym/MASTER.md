@@ -109,3 +109,12 @@ Red is a signal, not a background theme. Do not reintroduce lime, generic energy
 - [ ] Reduced-motion, keyboard focus, contrast, and content-without-animation are verified.
 - [ ] Production build succeeds and browser review includes the public page and both portal entry flows.
 - [ ] No commit, push, or deployment is performed without explicit approval.
+
+
+## Glass refinement (December 2026)
+
+`src/premium-ui.css` is the current surface and component layer, loaded after the original landing-page CSS. Use self-hosted, variable Vazirmatn (100–900; OFL license in `public/fonts`) across the landing page, challenge area and both portals. Retain the original eagle media, scrub timeline, club photography and business data. The landing page uses graphite, warm white and restrained Shahin red, rounded 10–16px glass surfaces, translucent navigation, strong hierarchy and readable Persian body copy; the workspaces use light glass surfaces for long-form data and tables. Semantic data colors remain distinct.
+
+The challenge navigation shows a slowly pulsing dot only when the public challenge data contains a current/upcoming event or an open vote. Expired and archived events are excluded. The query refreshes every 30 seconds in a visible tab and on focus/navigation. The deliberate sample fallback is labeled as such. If the service is unreachable, use a quiet state rather than advertise an unknown active event. Reduced-motion mode retains a static indicator. Mobile offers an always-visible challenge shortcut plus accessible menu. Direct nav actions bypass the scroll-scrub lock, but ordinary scrolling retains the original video interaction.
+
+The mock booking form and browser-local training portals are identified as not connected to production storage; no personal information is newly transmitted or persisted by this visual update. Production challenge storage remains optional and unchanged.

@@ -144,7 +144,7 @@ export default function Challenges({onExit,onPreview,demo=false}:{onExit:()=>voi
   useEffect(()=>{let mounted=true;api<ChallengeState>().then(d=>{if(mounted){setData(d);setAvailable(true);}}).catch(e=>{if(!mounted)return;if(e instanceof ChallengePreviewAvailable&&onPreview){onPreview();return;}setError(errText(e));}).finally(()=>{if(mounted)setLoading(false);});return()=>{mounted=false;};},[]);
   const mutate=async(path:string,method:string,body?:unknown,message='تغییرات ثبت شد.')=>{
     setBusy(true);setError('');setNotice('');
-    try{setData(await api<ChallengeState>(path,method,body));setNotice(message);return true;}
+    try{setData(await api<ChallengeState>(path,method,body));window.dispatchEvent(new Event('shahin:challenges-updated'));setNotice(message);return true;}
     catch(e){setError(errText(e));return false;}
     finally{setBusy(false);}
   };

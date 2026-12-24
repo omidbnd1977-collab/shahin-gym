@@ -2,13 +2,15 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { bodyContours } from './bodyContours';
 import './styles.css';
+import './premium-ui.css';
+import { useChallengeActivity } from './challenge-activity';
 
 const TrainerDashboard = lazy(() => import('./TrainerDashboard'));
 const MemberPortal = lazy(() => import('./MemberPortal'));
 const Challenges = lazy(() => import('./Challenges'));
 const ChallengesPreview = lazy(() => import('./ChallengesPreview'));
 
-type IconName = 'arrow' | 'play' | 'menu' | 'close' | 'instagram' | 'facebook' | 'check' | 'quote';
+type IconName = 'arrow' | 'play' | 'menu' | 'close' | 'instagram' | 'facebook' | 'check' | 'quote' | 'trophy';
 
 const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
@@ -18,6 +20,7 @@ const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => {
   if (name === 'close') return <svg {...common}><path d="m6 6 12 12M18 6 6 18" /></svg>;
   if (name === 'instagram') return <svg {...common}><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><circle cx="12" cy="12" r="4" /><path d="M17.4 6.6h.01" /></svg>;
   if (name === 'facebook') return <svg {...common}><path d="M14 8h3V4h-3c-3.3 0-5 2-5 5v3H6v4h3v4h4v-4h3.2l.8-4H13V9c0-.7.3-1 1-1Z" /></svg>;
+  if (name === 'trophy') return <svg {...common}><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-7-3h6v3" /></svg>;
   if (name === 'check') return <svg {...common}><path d="m5 12 4 4L19 6" /></svg>;
   return <svg {...common}><path d="M4 12h4M16 12h4M12 4v4M12 16v4" /><circle cx="12" cy="12" r="6" /></svg>;
 };
@@ -88,11 +91,18 @@ function App({ onChallenges }: { onChallenges: () => void }) {
   const [memberPortalOpen, setMemberPortalOpen] = useState(false);
   const [accessChoiceOpen, setAccessChoiceOpen] = useState(false);
   const [activePoseIndex, setActivePoseIndex] = useState<number | null>(null);
+  const [activeSection, setActiveSection] = useState('top');
+  const [inquiryNotice,setInquiryNotice]=useState(false);
+  const activity = useChallengeActivity();
+  const hasChallenges = activity.count > 0;
+  const challengeLabel = activity.mode === 'demo' ? 'چالش نمونه' : 'چالش فعال';
+  const portalOpen = trainerDashboardOpen || memberPortalOpen;
+  const accessRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     // Warm pose images only when the manifesto grid approaches the viewport.
     const stage = document.querySelector('.pose-stage');
-    if (!stage) return;
+    if (!stage || !('IntersectionObserver' in window)) return;
     let cancelled = false;
     const warm = () => {
       if (cancelled) return;
@@ -117,7 +127,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
       cancelled = true;
       io.disconnect();
     };
-  }, []);
+  }, [portalOpen]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -159,7 +169,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
       if (idleId != null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
       if (timeoutId != null) window.clearTimeout(timeoutId);
     };
-  }, []);
+  }, [portalOpen]);
 
   useEffect(() => {
     const hero = heroRef.current;
@@ -371,6 +381,8 @@ function App({ onChallenges }: { onChallenges: () => void }) {
     video.addEventListener('canplay', onReady);
     video.addEventListener('seeked', onSeeked);
     video.addEventListener('error', onVideoError);
+    const onDirectNavigation = () => { markDone(); paint(1); applySeek(1); };
+    window.addEventListener('shahin:direct-navigation', onDirectNavigation);
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
@@ -387,6 +399,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
       video.removeEventListener('seeked', onSeeked);
       video.removeEventListener('error', onVideoError);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('shahin:direct-navigation', onDirectNavigation);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
@@ -399,7 +412,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
       video.playbackRate = 1;
       hero.classList.remove('is-flight-done');
     };
-  }, []);
+  }, [portalOpen]);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -410,6 +423,10 @@ function App({ onChallenges }: { onChallenges: () => void }) {
       raf = requestAnimationFrame(() => {
         raf = 0;
         nav.classList.toggle('nav-scrolled', window.scrollY > 24);
+        let current = 'top';
+        const threshold = nav.getBoundingClientRect().bottom + Math.min(140, window.innerHeight * .25);
+        NAV_LINKS.forEach(([, id]) => { if (id !== 'challenges' && (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= threshold) current = id; });
+        setActiveSection(current);
       });
     };
     onScroll();
@@ -418,7 +435,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
       window.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [portalOpen]);
 
   useEffect(() => {
     const perched = perchedRef.current;
@@ -447,9 +464,10 @@ function App({ onChallenges }: { onChallenges: () => void }) {
       window.removeEventListener('mousemove', onMove);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [portalOpen]);
 
   useEffect(() => {
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const sections = Array.from(document.querySelectorAll<HTMLElement>(
       'main > section:not(.eagle-stage), .gymx-marquee'
     ));
@@ -471,21 +489,26 @@ function App({ onChallenges }: { onChallenges: () => void }) {
     }, { threshold: 0.14, rootMargin: '0px 0px -40px 0px' });
     [...sections, ...items].forEach((item) => observer.observe(item));
     return () => observer.disconnect();
-  }, []);
+  }, [portalOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
+      if (event.key === 'Escape') { setMenuOpen(false); menuToggleRef.current?.focus(); }
     };
+    const onOutside = (event: PointerEvent) => { if (event.target instanceof Node && !navRef.current?.contains(event.target)) setMenuOpen(false); };
+    const onResize = () => { if (window.innerWidth > 1100) setMenuOpen(false); };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown',onOutside);
+    window.addEventListener('resize',onResize);
     mobileNavRef.current?.querySelector<HTMLElement>('a, button')?.focus();
     return () => {
       document.body.style.overflow = previous;
       window.removeEventListener('keydown', onKey);
-      menuToggleRef.current?.focus();
+      window.removeEventListener('pointerdown',onOutside);
+      window.removeEventListener('resize',onResize);
     };
   }, [menuOpen]);
 
@@ -493,13 +516,23 @@ function App({ onChallenges }: { onChallenges: () => void }) {
     if (!accessChoiceOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    accessRef.current?.querySelector<HTMLElement>('button')?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setAccessChoiceOpen(false);
+      if (event.key === 'Tab') {
+        const nodes = accessRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href]');
+        if (!nodes?.length) return;
+        const first=nodes[0],last=nodes[nodes.length-1];
+        if (event.shiftKey && document.activeElement===first) {event.preventDefault();last.focus();}
+        else if (!event.shiftKey && document.activeElement===last) {event.preventDefault();first.focus();}
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = previous;
       window.removeEventListener('keydown', onKey);
+      if(previousFocus?.isConnected)previousFocus.focus();
     };
   }, [accessChoiceOpen]);
 
@@ -511,41 +544,58 @@ function App({ onChallenges }: { onChallenges: () => void }) {
   const scrollTo = (id: string) => {
     if (id === 'challenges') { openChallenges(); return; }
     setMenuOpen(false);
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    const target=document.getElementById(id);
+    if(!target)return;
+    setActiveSection(id);
+    const bypassFlight=id!=='top'&&!heroRef.current?.classList.contains('is-flight-done');
+    if(bypassFlight)window.dispatchEvent(new Event('shahin:direct-navigation'));
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: bypassFlight||reduced?'auto':'smooth' });
+  };
+
+  const navLink = (label:string,id:string, mobileShortcut=false) => {
+    const challenge = id==='challenges';
+    return <a key={id} href={`#${id}`} className={`${challenge?'nav-challenge':''}${challenge&&hasChallenges?' nav-challenge-active':''}${mobileShortcut?' nav-mobile-challenge':''}`}
+      aria-current={!challenge && activeSection===id?'location':undefined}
+      aria-label={challenge&&hasChallenges?`${label}، ${activity.count.toLocaleString('fa-IR')} ${challengeLabel}`:undefined}
+      onClick={e=>{ e.preventDefault(); scrollTo(id); }}>
+      {challenge&&<Icon name="trophy" size={17}/>}<span>{label}</span>
+      {challenge&&hasChallenges&&<span className="nav-challenge-dot" aria-hidden="true"/>}
+      {challenge&&hasChallenges&&<small className="nav-challenge-label" aria-hidden="true">{activity.mode==='demo'?'نمونه':'فعال'}</small>}
+    </a>;
   };
 
   if (trainerDashboardOpen) {
     return (
       <Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری پنل مربی…</div>}>
-        <TrainerDashboard onExit={() => setTrainerDashboardOpen(false)} onChallenges={openChallenges} />
+        <TrainerDashboard onExit={() => setTrainerDashboardOpen(false)} onChallenges={openChallenges} challengeActivity={activity} />
       </Suspense>
     );
   }
   if (memberPortalOpen) {
     return (
       <Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری پنل اعضا…</div>}>
-        <MemberPortal onExit={() => setMemberPortalOpen(false)} onChallenges={openChallenges} />
+        <MemberPortal onExit={() => setMemberPortalOpen(false)} onChallenges={openChallenges} challengeActivity={activity} />
       </Suspense>
     );
   }
 
   return <div className="site-shell">
-    <a className="skip-link" href="#main-content">رفتن به محتوا</a>
+    <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();scrollTo('main-content');document.getElementById('main-content')?.focus({preventScroll:true});}}>رفتن به محتوا</a>
     <header ref={navRef} className={`nav ${menuOpen ? 'nav-open' : ''}`}>
       <a className="brand" href="#top" onClick={(e) => { e.preventDefault(); scrollTo('top'); }}>
         <span className="brand-mark">ش</span>
         <span className="brand-text">باشگاه<small>شاهین</small></span>
       </a>
       <nav className="desktop-links" aria-label="ناوبری اصلی">
-        {NAV_LINKS.map(([label, id]) => (
-          <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); scrollTo(id); }}>{label}</a>
-        ))}
+        {NAV_LINKS.map(([label, id]) => navLink(label,id))}
       </nav>
       <div className="nav-actions">
         <button type="button" className="nav-member-link" onClick={() => { setMenuOpen(false); setTrainerDashboardOpen(true); }}>پنل مربی</button>
         <button type="button" className="nav-member-link" onClick={() => { setMenuOpen(false); setMemberPortalOpen(true); }}>پنل اعضا</button>
         <button type="button" className="nav-cta" onClick={() => { setMenuOpen(false); setAccessChoiceOpen(true); }}>ورود به پنل <Icon name="arrow" size={16} /></button>
       </div>
+      {navLink('چالش‌ها','challenges',true)}
       <button
         ref={menuToggleRef}
         type="button"
@@ -559,9 +609,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
       </button>
       {menuOpen && (
         <nav ref={mobileNavRef} id="mobile-nav" className="mobile-links" aria-label="منوی موبایل">
-          {NAV_LINKS.map(([label, id]) => (
-            <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); scrollTo(id); }}>{label}</a>
-          ))}
+          {NAV_LINKS.map(([label, id]) => navLink(label,id))}
           <button type="button" className="nav-member-link" onClick={() => { setMenuOpen(false); setTrainerDashboardOpen(true); }}>پنل مربی</button>
           <button type="button" className="nav-member-link" onClick={() => { setMenuOpen(false); setMemberPortalOpen(true); }}>پنل اعضا</button>
           <button type="button" className="mobile-cta" onClick={() => { setMenuOpen(false); setAccessChoiceOpen(true); }}>ورود به پنل <Icon name="arrow" size={16} /></button>
@@ -616,7 +664,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
         </div>
       </section>
 
-      <section className="reference-header" id="main-content" aria-label="هدر تصویری باشگاه شاهین">
+      <section className="reference-header" id="main-content" tabIndex={-1} aria-label="هدر تصویری باشگاه شاهین">
         <div className="reference-frame">
           <img
             src={HEADER_IMAGE_SRC}
@@ -644,6 +692,11 @@ function App({ onChallenges }: { onChallenges: () => void }) {
           </svg>
         </div>
       </section>
+
+      <div className="club-quick-actions section-wrap" aria-label="دسترسی سریع باشگاه">
+        <div><h2>تمرین خودت را آغاز کن.</h2><p>برنامه‌ها، رقابت‌ها و عضویت در باشگاه شاهین</p></div>
+        <div className="club-quick-buttons"><a className="button button-primary" href="#membership" onClick={e=>{e.preventDefault();scrollTo('membership');}}>مشاهده عضویت <Icon name="arrow" size={18}/></a><a className={`button button-ghost ${hasChallenges?'quick-challenge-active':''}`} href="#challenges" onClick={e=>{e.preventDefault();openChallenges();}}><Icon name="trophy" size={18}/> چالش‌ها {hasChallenges&&<span className="nav-challenge-dot" aria-hidden="true"/>}</a></div>
+      </div>
 
       <div className="gymx-marquee" aria-label="رشته‌های تمرینی باشگاه">
         <div className="gymx-marquee-track" aria-hidden="true">
@@ -725,7 +778,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
         <div className="program-grid">
           {programs.map((p) => (
             <article className="program-card" key={p.number}>
-              <div className="program-number">{p.number}</div>
+              
               <div>
                 <p className="card-tag">{p.tag}</p>
                 <h3>{p.title}</h3>
@@ -752,7 +805,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
                 <div className={`coach-photo coach-${i + 1}`}>
                   <img src={coach.image} alt={`تصویر نمونه مربی در فضای باشگاه؛ تخصص ${coach.focus}`} width={640} height={800} loading="lazy" decoding="async" />
                   <span>{coach.initials}</span>
-                  <i className="coach-photo-index">۰{i + 1}</i>
+  
                 </div>
                 <div className="coach-info">
                   <h3>{coach.name}</h3>
@@ -838,8 +891,9 @@ function App({ onChallenges }: { onChallenges: () => void }) {
               <p><span>ساعات کاری</span>هر روز هفته · ۲۴ ساعته</p>
             </div>
           </div>
-          <form className="inquiry-form" onSubmit={(e) => { e.preventDefault(); alert('ممنونیم — تیم شاهین به‌زودی با شما تماس می‌گیرد.'); }}>
+          <form className="inquiry-form" onSubmit={(e) => { e.preventDefault(); setInquiryNotice(true); }}>
             <p className="eyebrow">از اینجا شروع کنید</p>
+            <p className="inquiry-note">فرم رزرو هنوز به سامانه باشگاه متصل نیست؛ اطلاعات واردشده ارسال نمی‌شود.</p>
             <label>نام شما<input required name="name" type="text" autoComplete="name" placeholder="علی رضایی" /></label>
             <label>ایمیل<input required name="email" type="email" autoComplete="email" placeholder="ali@example.com" /></label>
             <label>برای چه هدفی تمرین می‌کنید؟
@@ -851,7 +905,8 @@ function App({ onChallenges }: { onChallenges: () => void }) {
                 <option>مربی خصوصی</option>
               </select>
             </label>
-            <button className="button button-primary" type="submit">رزرو بازدید <Icon name="arrow" size={18} /></button>
+            <button className="button button-primary" type="submit">بررسی فرم رزرو <Icon name="arrow" size={18} /></button>
+            {inquiryNotice&&<p className="inquiry-status" role="status">فرم کامل است؛ ثبت نهایی رزرو پس از راه‌اندازی سامانه امکان‌پذیر خواهد بود.</p>}
           </form>
         </div>
       </section>
@@ -875,6 +930,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
           <h3>دسترسی سریع</h3>
           <a href="#about" onClick={(e) => { e.preventDefault(); scrollTo('about'); }}>درباره باشگاه</a>
           <a href="#programs" onClick={(e) => { e.preventDefault(); scrollTo('programs'); }}>برنامه‌های تمرینی</a>
+          <a href="#challenges" onClick={(e) => { e.preventDefault(); scrollTo('challenges'); }}>چالش‌های باشگاه</a>
           <a href="#coaches" onClick={(e) => { e.preventDefault(); scrollTo('coaches'); }}>مربیان</a>
           <a href="#membership" onClick={(e) => { e.preventDefault(); scrollTo('membership'); }}>تعرفه عضویت</a>
         </div>
@@ -898,7 +954,7 @@ function App({ onChallenges }: { onChallenges: () => void }) {
         role="presentation"
         onMouseDown={(event) => { if (event.target === event.currentTarget) setAccessChoiceOpen(false); }}
       >
-        <section className="access-choice" role="dialog" aria-modal="true" aria-labelledby="access-choice-title">
+        <section ref={accessRef} className="access-choice" role="dialog" aria-modal="true" aria-labelledby="access-choice-title">
           <button type="button" className="access-choice-close" aria-label="بستن" onClick={() => setAccessChoiceOpen(false)}><Icon name="close" /></button>
           <p className="eyebrow dark">باشگاه شاهین</p>
           <h2 id="access-choice-title">ورود به پنل</h2>

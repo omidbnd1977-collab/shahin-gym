@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap');
+
 
 .trainer-app {
   --td-bg: #f3f5f2;
@@ -13,7 +13,7 @@
   background: var(--td-bg);
   color: var(--td-ink);
   direction: rtl;
-  font-family: 'Noto Sans Arabic', sans-serif;
+  font-family: var(--font);
   font-size: 13px;
   line-height: 1.65;
 }
