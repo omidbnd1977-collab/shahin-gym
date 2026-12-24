@@ -12,9 +12,13 @@ const seedEvents = () => [
  event('pullup','چالش مهارت بارفیکس','مسابقه دوستانه اجرای بارفیکس با تکنیک صحیح و نظارت مربی.','قدرتی','متوسط',{votes:18,canEdit:false,minAge:18,minWeight:60,maxWeight:85}),
  event('endurance','چالش استقامت گروهی','رقابت تیمی با ایستگاه‌های تمرین متناسب با سطح آمادگی هر نفر.','استقامت','همه سطوح',{votes:12,canEdit:false,maxAge:45}),
  event('squat','چالش تکنیک اسکوات','امتیاز بر اساس کیفیت حرکت، کنترل و فرم صحیح در سطح انتخابی.','مهارتی','مبتدی',{votes:9,canEdit:false}),
+ event('rope','چالش طناب‌زنی مهارتی','رقابت دوستانه اجرای الگوهای ساده طناب‌زنی؛ امتیاز برای هماهنگی و تکنیک، با استراحت کافی و نظارت مربی.','مهارتی','همه سطوح',{votes:14,maxAge:50,capacity:18,prize:'لوح تقدیر مهارت'}),
  event('team-one','رقابت هماهنگی تیمی','چالش همکاری و هماهنگی گروهی با داوری مربیان.','گروهی','همه سطوح',{roundId:'closed-round',votes:15,canEdit:false}),
  event('team-two','چالش ایستگاه‌های مهارتی','هر تیم مهارت خود را در چند ایستگاه به نمایش می‌گذارد.','مهارتی','متوسط',{roundId:'closed-round',votes:10,canEdit:false}),
  event('reg','مسابقه مهارت و تعادل','ثبت‌نام در رویداد مهارت و تعادل به همراه راهنمایی مربی.','آمادگی جسمانی','همه سطوح',{roundId:null,status:'registration',capacity:12,registrations:2,canEdit:false,minWeight:50,maxWeight:85,startsAt:date(8),endsAt:date(9),registrationUntil:date(7)}),
+ event('plank','چالش کنترل و ثبات مرکزی','ارزیابی کنترل بدن و اجرای صحیح پلانک در زمان کوتاه و متناسب با آمادگی فرد؛ کیفیت حرکت مهم‌تر از رکورد زمانی است.','قدرتی','مبتدی',{roundId:null,status:'registration',capacity:16,minAge:18,maxAge:55,startsAt:date(9),endsAt:date(9.2),registrationUntil:date(8),prize:'مدال یادبود و جلسه آموزش تکنیک'}),
+ event('dumbbell','چالش تکنیک دمبل – رده وزنی','مسابقه اجرای کنترل‌شده حرکات دمبل با وزنه متناسب با توان هر ورزشکار و امتیازدهی مربی بر اساس فرم صحیح.','قدرتی','متوسط',{roundId:null,status:'registration',capacity:10,minAge:20,minWeight:80,maxWeight:95,startsAt:date(11),endsAt:date(11.2),registrationUntil:date(10),prize:'لوح تقدیر برتر رده وزنی'}),
+ event('relay','چالش تقویت روحیه تیمی شاهین','تیم‌ها در ایستگاه‌های مهارتی سبک همکاری می‌کنند؛ امتیاز بر اساس هماهنگی، اجرای صحیح و مشارکت همه اعضا است.','گروهی','همه سطوح',{roundId:null,status:'registration',capacity:24,minAge:18,startsAt:date(15),endsAt:date(15.2),registrationUntil:date(13),prize:'تقدیر از تیم برتر'}),
  event('active','چالش حضور منظم','شرکت‌کنندگان در جلسات برنامه‌ریزی‌شده و متناسب با خود حضور پیدا می‌کنند.','گروهی','همه سطوح',{roundId:null,status:'active',startsAt:date(-2),endsAt:date(3),registrationUntil:date(-3),registrations:2,canEdit:false,capacity:16}),
  event('archived','رقابت مهارتی پاییز','نمونه‌ای از نمایش نتیجه پس از پایان یک چالش.','مهارتی','متوسط',{roundId:null,status:'completed',startsAt:date(-30),endsAt:date(-29),registrationUntil:date(-31),registrations:2,canEdit:false,result:'رتبه اول: شرکت‌کننده نمونه اول • تقدیر از همه شرکت‌کنندگان.'}),
 ];
@@ -25,7 +29,8 @@ let votes:Record<string,Record<string,string>> = {};
 let joins:Record<string,string[]> = {};
 function seedInteractions(){
  comments={pullup:[{id:'sample1',body:'پیشنهاد خوبیه؛ کاش دسته‌بندی سطح آمادگی هم داشته باشیم.',createdAt:date(-0.2),author:'عضو نمونه دوم',role:'member',authorId:'member-example-2'},{id:'sample2',body:'داوری بر اساس تکنیک صحیح خواهد بود.',createdAt:date(-0.1),author:'مربی آزمایشی',role:'coach',authorId:'coach-demo'}]};
- votes={};joins={reg:['member-example-2','member-example-3'],active:['member-example-2','member-example-3'],archived:['member-example-2','member-example-3']};
+ comments.rope=[{id:'sample3',body:'پیشنهاد خوبیه؛ سطح مبتدی هم داشته باشه.',createdAt:date(-0.2),author:'عضو نمونه سوم',role:'member',authorId:'member-example-3'}];
+ votes={};joins={plank:['member-example-2'],dumbbell:['member-example-2'],relay:['member-example-3'],reg:['member-example-2','member-example-3'],active:['member-example-2','member-example-3'],archived:['member-example-2','member-example-3']};
 }
 seedInteractions();
 export function setDemoRole(role:DemoRole) {meId=role==='guest'?null:role==='admin'?'manager-demo':role==='coach'?'coach-demo':'member-demo'}

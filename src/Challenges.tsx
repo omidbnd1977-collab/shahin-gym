@@ -17,9 +17,11 @@ const localDate = (date: string) => {
 // Tehran currently observes UTC+03:30 year-round. Form dates represent club time.
 const iso = (value:string) => new Date(value+':00+03:30').toISOString();
 const emptyState: ChallengeState = { me:null,rounds:[],challenges:[] };
+class ChallengePreviewAvailable extends Error {}
 async function liveApi<T>(path='', method='GET', body?:unknown):Promise<T> {
   const response = await fetch('/api/challenges'+path, {method, credentials:'same-origin', headers: body === undefined ? undefined : {'Content-Type':'application/json'}, body:body===undefined?undefined:JSON.stringify(body)});
   const data = await response.json().catch(()=>{throw new Error('ارتباط با سرویس چالش‌ها برقرار نشد.');});
+  if (response.status===503 && data.code==='CHALLENGES_NOT_CONFIGURED') throw new ChallengePreviewAvailable(data.error);
   if (!response.ok) throw new Error(data.error ?? 'عملیات انجام نشد.');
   return data as T;
 }
@@ -68,8 +70,8 @@ export default function Challenges({onExit,onPreview,demo=false}:{onExit:()=>voi
   const [editing,setEditing]=useState<Challenge|null>(null);
   const [detailId,setDetailId]=useState<string|null>(null);
   const staff=data.me?.role==='coach'||data.me?.role==='admin';
-  const refresh=async()=>{setLoading(true);setError('');try{setData(await api<ChallengeState>());setAvailable(true);}catch(e){setError(errText(e));setAvailable(false);}finally{setLoading(false);}};
-  useEffect(()=>{let mounted=true;api<ChallengeState>().then(d=>{if(mounted){setData(d);setAvailable(true);}}).catch(e=>{if(mounted)setError(errText(e));}).finally(()=>{if(mounted)setLoading(false);});return()=>{mounted=false;};},[]);
+  const refresh=async()=>{setLoading(true);setError('');try{setData(await api<ChallengeState>());setAvailable(true);}catch(e){if(e instanceof ChallengePreviewAvailable&&onPreview){onPreview();return;}setError(errText(e));setAvailable(false);}finally{setLoading(false);}};
+  useEffect(()=>{let mounted=true;api<ChallengeState>().then(d=>{if(mounted){setData(d);setAvailable(true);}}).catch(e=>{if(!mounted)return;if(e instanceof ChallengePreviewAvailable&&onPreview){onPreview();return;}setError(errText(e));}).finally(()=>{if(mounted)setLoading(false);});return()=>{mounted=false;};},[]);
   const mutate=async(path:string,method:string,body?:unknown,message='تغییرات ثبت شد.')=>{
     setBusy(true);setError('');setNotice('');
     try{setData(await api<ChallengeState>(path,method,body));setNotice(message);return true;}

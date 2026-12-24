@@ -22,7 +22,7 @@ function middleware(req, res, next) {
   if (api) return api.middleware(req, res, next);
   if (!/^\/api\/challenges(?:[/?]|$)/.test(req.url ?? '')) return next();
   res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({ error: 'بخش چالش‌ها هنوز راه‌اندازی نشده است؛ با مدیریت باشگاه تماس بگیرید.' }));
+  res.end(JSON.stringify({ error: 'بخش چالش‌ها هنوز راه‌اندازی نشده است؛ با مدیریت باشگاه تماس بگیرید.', code: path ? 'CHALLENGES_UNAVAILABLE' : 'CHALLENGES_NOT_CONFIGURED' }));
 }
 const plugin = {
   name: 'shahin-challenges-api',
