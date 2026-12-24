@@ -65,7 +65,6 @@ button, input, select, textarea { font-family: var(--font); }
 .site-shell .nav-cta:hover, .site-shell .mobile-cta:hover { background: #ad241c; }
 .site-shell .nav-challenge.nav-challenge-active { border-color: #f77d6e5e; background: #9c2a2130; color: #ffd1c9; box-shadow: inset 0 1px 0 #ffffff16, 0 0 18px #b62d2226; font-weight: 750; }
 .nav-challenge svg { flex: 0 0 auto; }
-.nav-challenge-label { font-size: 10px; font-weight: 750; color: #ffd1c9; line-height: 1.4; padding: 2px 5px; background: #ba453b35; border-radius: 4px; }
 .nav-challenge-dot, .portal-challenge-dot { position: relative; display: inline-block; flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: #ff9184; box-shadow: 0 0 0 2px #f86e5e32; }
 .nav-challenge-dot::after, .portal-challenge-dot::after { content: ''; position: absolute; inset: -2px; border: 1px solid #ff8e7c; border-radius: 50%; animation: shahin-signal 2.8s ease-out infinite; pointer-events: none; }
 @keyframes shahin-signal { 0%,100% { opacity: .14; transform: scale(1); } 40% { opacity: .8; transform: scale(1.25); } 75% { opacity: 0; transform: scale(2.2); } }
@@ -182,7 +181,6 @@ button, input, select, textarea { font-family: var(--font); }
   .site-shell .brand-text { font-size: 14px; }
   .site-shell .brand-text small { font-size: 11px; }
   .site-shell .nav-mobile-challenge { gap: 5px; padding-inline: 8px; }
-  .site-shell .nav-mobile-challenge .nav-challenge-label { font-size:9px; padding-inline:4px; }
   .site-shell .coach-grid { grid-template-columns: 1fr; }
   .site-shell .club-quick-buttons { width: 100%; flex-shrink: 1; }
   .site-shell .club-quick-buttons a { flex: 1 1 122px; }

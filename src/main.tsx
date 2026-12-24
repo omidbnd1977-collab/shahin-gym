@@ -95,7 +95,6 @@ function App({ onChallenges }: { onChallenges: () => void }) {
   const [inquiryNotice,setInquiryNotice]=useState(false);
   const activity = useChallengeActivity();
   const hasChallenges = activity.count > 0;
-  const challengeLabel = activity.mode === 'demo' ? 'چالش نمونه' : 'چالش فعال';
   const portalOpen = trainerDashboardOpen || memberPortalOpen;
   const accessRef = useRef<HTMLElement>(null);
 
@@ -481,11 +480,9 @@ function App({ onChallenges }: { onChallenges: () => void }) {
     const challenge = id==='challenges';
     return <a key={id} href={`#${id}`} className={`${challenge?'nav-challenge':''}${challenge&&hasChallenges?' nav-challenge-active':''}${mobileShortcut?' nav-mobile-challenge':''}`}
       aria-current={!challenge && activeSection===id?'location':undefined}
-      aria-label={challenge&&hasChallenges?`${label}، ${activity.count.toLocaleString('fa-IR')} ${challengeLabel}`:undefined}
       onClick={e=>{ e.preventDefault(); scrollTo(id); }}>
       {challenge&&<Icon name="trophy" size={17}/>}<span>{label}</span>
       {challenge&&hasChallenges&&<span className="nav-challenge-dot" aria-hidden="true"/>}
-      {challenge&&hasChallenges&&<small className="nav-challenge-label" aria-hidden="true">{activity.mode==='demo'?'نمونه':'فعال'}</small>}
     </a>;
   };
 
