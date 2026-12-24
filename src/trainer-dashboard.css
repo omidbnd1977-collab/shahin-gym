@@ -295,7 +295,7 @@
   .trainer-app { padding-bottom: 64px; }
   .td-sidebar { inset: auto 0 0; width: 100%; height: 64px; padding: 0 7px; border-top: 1px solid rgba(255,255,255,.1); }
   .td-brand, .td-side-caption, .td-sidebar-bottom { display: none; }
-  .td-side-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 100%; gap: 2px; }
+  .td-side-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: 100%; gap: 2px; }
   .td-side-nav button { display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; min-height: 0; padding: 5px 2px; border-radius: 3px; font-size: 8px; }
   .td-side-nav button.active { box-shadow: inset 0 2px #79c494; }
   .td-side-nav button svg { width: 17px; height: 17px; }
@@ -360,7 +360,7 @@
 @media (max-width: 760px) {
   .trainer-app { width: 100%; max-width: 100vw; overflow-x: clip; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .td-sidebar { height: calc(60px + env(safe-area-inset-bottom)); padding: 3px 4px env(safe-area-inset-bottom); }
-  .td-side-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .td-side-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .td-side-nav button { min-height: 52px; gap: 3px; padding: 5px 1px; font-size: 10px; line-height: 1.35; white-space: normal; }
   .td-side-nav button svg { width: 19px; height: 19px; }
   .td-main-shell, .td-content, .td-panel, .td-overview-grid > *, .td-members-layout > *, .td-training-layout > *, .td-nutrition-columns > * { min-width: 0; }

@@ -5,6 +5,8 @@ import './styles.css';
 
 const TrainerDashboard = lazy(() => import('./TrainerDashboard'));
 const MemberPortal = lazy(() => import('./MemberPortal'));
+const Challenges = lazy(() => import('./Challenges'));
+const ChallengesPreview = lazy(() => import('./ChallengesPreview'));
 
 type IconName = 'arrow' | 'play' | 'menu' | 'close' | 'instagram' | 'facebook' | 'check' | 'quote';
 
@@ -23,6 +25,7 @@ const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => {
 const NAV_LINKS = [
   ['درباره ما', 'about'],
   ['برنامه‌ها', 'programs'],
+  ['چالش‌ها', 'challenges'],
   ['مربیان', 'coaches'],
   ['عضویت', 'membership'],
   ['تماس با ما', 'contact'],
@@ -72,7 +75,7 @@ const poseFigures = [
   { id: 'legraise', label: 'بالا آوردن پا', src: `${ASSET}assets/poses/legraise.webp` },
 ] as const;
 
-function App() {
+function App({ onChallenges }: { onChallenges: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const heroRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -500,7 +503,13 @@ function App() {
     };
   }, [accessChoiceOpen]);
 
+  const openChallenges = () => {
+    setMenuOpen(false);
+    setAccessChoiceOpen(false);
+    onChallenges();
+  };
   const scrollTo = (id: string) => {
+    if (id === 'challenges') { openChallenges(); return; }
     setMenuOpen(false);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -508,14 +517,14 @@ function App() {
   if (trainerDashboardOpen) {
     return (
       <Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری پنل مربی…</div>}>
-        <TrainerDashboard onExit={() => setTrainerDashboardOpen(false)} />
+        <TrainerDashboard onExit={() => setTrainerDashboardOpen(false)} onChallenges={openChallenges} />
       </Suspense>
     );
   }
   if (memberPortalOpen) {
     return (
       <Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری پنل اعضا…</div>}>
-        <MemberPortal onExit={() => setMemberPortalOpen(false)} />
+        <MemberPortal onExit={() => setMemberPortalOpen(false)} onChallenges={openChallenges} />
       </Suspense>
     );
   }
@@ -913,4 +922,33 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
+function Root() {
+  const readRoute=()=>window.location.hash==='#challenges-preview'?'preview':window.location.hash==='#challenges'?'live':'site';
+  const [route,setRoute]=useState(readRoute);
+  const [siteMounted,setSiteMounted]=useState(route==='site');
+  useEffect(()=>{
+    const onHashChange=()=>{
+      const next=readRoute();
+      setRoute(next);
+      if(next==='site')setSiteMounted(true);
+    };
+    window.addEventListener('hashchange',onHashChange);
+    return()=>window.removeEventListener('hashchange',onHashChange);
+  },[]);
+  useEffect(()=>{
+    document.title=route==='preview'?'پیش‌نمایش چالش‌ها | باشگاه شاهین':route==='live'?'چالش‌های ورزشی | باشگاه شاهین':'باشگاه بدنسازی شاهین';
+    if(route==='site'){
+      const frame=requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
+      return()=>cancelAnimationFrame(frame);
+    }
+  },[route]);
+  const open=()=>{setRoute('live');window.location.hash='challenges';window.scrollTo(0,0);};
+  const openPreview=()=>{setRoute('preview');window.location.hash='challenges-preview';window.scrollTo(0,0);};
+  const close=()=>{history.replaceState(null,'',window.location.pathname+window.location.search);setSiteMounted(true);setRoute('site');window.scrollTo(0,0);};
+  return <>
+    {siteMounted&&<div hidden={route!=='site'}><App onChallenges={open}/></div>}
+    {route!=='site'&&<Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری چالش‌ها…</div>}>{route==='preview'?<ChallengesPreview onExit={close}/>:<Challenges onExit={close} onPreview={openPreview}/>}</Suspense>}
+  </>;
+}
+
+createRoot(document.getElementById('root')!).render(<React.StrictMode><Root /></React.StrictMode>);
