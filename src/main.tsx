@@ -5,6 +5,7 @@ import './styles.css';
 
 const TrainerDashboard = lazy(() => import('./TrainerDashboard'));
 const MemberPortal = lazy(() => import('./MemberPortal'));
+const Challenges = lazy(() => import('./Challenges'));
 
 type IconName = 'arrow' | 'play' | 'menu' | 'close' | 'instagram' | 'facebook' | 'check' | 'quote';
 
@@ -23,6 +24,7 @@ const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => {
 const NAV_LINKS = [
   ['درباره ما', 'about'],
   ['برنامه‌ها', 'programs'],
+  ['چالش‌ها', 'challenges'],
   ['مربیان', 'coaches'],
   ['عضویت', 'membership'],
   ['تماس با ما', 'contact'],
@@ -72,7 +74,7 @@ const poseFigures = [
   { id: 'legraise', label: 'بالا آوردن پا', src: `${ASSET}assets/poses/legraise.webp` },
 ] as const;
 
-function App() {
+function App({ onChallenges }: { onChallenges: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const heroRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -500,7 +502,13 @@ function App() {
     };
   }, [accessChoiceOpen]);
 
+  const openChallenges = () => {
+    setMenuOpen(false);
+    setAccessChoiceOpen(false);
+    onChallenges();
+  };
   const scrollTo = (id: string) => {
+    if (id === 'challenges') { openChallenges(); return; }
     setMenuOpen(false);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -508,14 +516,14 @@ function App() {
   if (trainerDashboardOpen) {
     return (
       <Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری پنل مربی…</div>}>
-        <TrainerDashboard onExit={() => setTrainerDashboardOpen(false)} />
+        <TrainerDashboard onExit={() => setTrainerDashboardOpen(false)} onChallenges={openChallenges} />
       </Suspense>
     );
   }
   if (memberPortalOpen) {
     return (
       <Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری پنل اعضا…</div>}>
-        <MemberPortal onExit={() => setMemberPortalOpen(false)} />
+        <MemberPortal onExit={() => setMemberPortalOpen(false)} onChallenges={openChallenges} />
       </Suspense>
     );
   }
@@ -913,4 +921,40 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
+function Root() {
+  const [challengesOpen, setChallengesOpen] = useState(window.location.hash === '#challenges');
+  const [siteMounted, setSiteMounted] = useState(window.location.hash !== '#challenges');
+  useEffect(() => {
+    const onHashChange = () => {
+      const open = window.location.hash === '#challenges';
+      setChallengesOpen(open);
+      if (!open) setSiteMounted(true);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+  useEffect(() => {
+    document.title = challengesOpen ? 'چالش‌های ورزشی | باشگاه شاهین' : 'باشگاه بدنسازی شاهین';
+    if (!challengesOpen) {
+      const frame = requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [challengesOpen]);
+  const open = () => {
+    setChallengesOpen(true);
+    window.location.hash = 'challenges';
+    window.scrollTo(0, 0);
+  };
+  const close = () => {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    setSiteMounted(true);
+    setChallengesOpen(false);
+    window.scrollTo(0, 0);
+  };
+  return <>
+    {siteMounted && <div hidden={challengesOpen}><App onChallenges={open}/></div>}
+    {challengesOpen && <Suspense fallback={<div className="panel-fallback" role="status">در حال بارگذاری چالش‌ها…</div>}><Challenges onExit={close}/></Suspense>}
+  </>;
+}
+
+createRoot(document.getElementById('root')!).render(<React.StrictMode><Root /></React.StrictMode>);

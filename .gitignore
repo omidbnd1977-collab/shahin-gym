@@ -4,3 +4,10 @@ dist/
 *.local
 *.tsbuildinfo
 .DS_Store
+
+.data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.*
